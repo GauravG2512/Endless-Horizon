@@ -1,6 +1,7 @@
 export interface WorldConfig {
   chunkLength: number;
   rows: number;
+  colsPerSide: number;
   lateralExtent: number;
   renderDistance: number;
   ahead: number;
@@ -9,6 +10,7 @@ export interface WorldConfig {
   vegChunks: number;
   hiLodChunks: number;
   grassChunks: number;
+  buildingChunks: number;
   shadows: boolean;
 }
 

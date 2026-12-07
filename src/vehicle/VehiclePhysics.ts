@@ -1,19 +1,11 @@
 import { GroundSample, GroundSampler } from '../world/types';
-import { FENCE_U } from '../world/Fence';
+import { BARRIER_INNER } from '../world/Fence';
 import { clamp, damp, smoothstep, TAU } from '../utils/math';
+import { VehicleConfig, VEHICLES } from './VehicleConfig';
 
-export const WHEELBASE = 2.7;
-export const TRACK = 1.76;
-export const WHEEL_R = 0.33;
-const MASS = 1250;
 const G = 9.81;
-const FINAL = 3.7;
-const IDLE = 900;
-const TORQUE_PEAK = 260;
-const GEARS = [0, 3.6, 2.2, 1.55, 1.15, 0.9, 0.74];
-const REVERSE = 3.4;
-const DRAG = 0.42;
-const V_MAX = 52;
+const NOS_DURATION = 7;
+const NOS_RECHARGE = 9.5;
 
 export interface DriveInput {
   throttle: number;
@@ -21,18 +13,17 @@ export interface DriveInput {
   /** -1..1, positive = left (already smoothed) */
   steer: number;
   handbrake: boolean;
-}
-
-function gearRatio(g: number): number {
-  return g < 0 ? REVERSE : GEARS[g];
+  nos: boolean;
 }
 
 /**
- * Lightweight arcade-sim vehicle: body-frame velocity with a friction-limited lateral tyre model,
- * automatic gearbox, per-wheel ground sampling and spring-damper body (heave / pitch / roll).
+ * Shared vehicle model driven by a VehicleConfig.
+ * Dynamic bicycle model (front + rear axle, saturating tyre force) gives natural understeer /
+ * oversteer; handbrake lowers rear grip and restores it smoothly. Includes NOS and per-wheel skid output.
  * Yaw convention: forward = (sin yaw, cos yaw); positive yaw rate = turning left.
  */
 export class VehiclePhysics {
+  cfg: VehicleConfig = VEHICLES.sedan;
   x = 0;
   z = 0;
   yaw = 0;
@@ -49,27 +40,44 @@ export class VehiclePhysics {
   s = 0;
   u = 0;
   onRoad = true;
-  rpm = IDLE;
+  rpm = 900;
   gear = 1;
   shiftTimer = 0;
   aLong = 0;
   aLat = 0;
-  /** 0..1 tyre slip for audio */
+  /** 0..1 tyre skid intensity (max of axles) */
   slip = 0;
+  skidFront = 0;
+  skidRear = 0;
   braking = false;
+  handbrakeOn = false;
   spinFront = 0;
   spinRear = 0;
   distance = 0;
   needsReset = false;
-  /** 0..1 recent barrier impact strength (decays), for audio / effects */
   impact = 0;
+  /** NOS */
+  nos = 1;
+  nosActive = false;
+  nosBoost = 0;
+  private nosLocked = false;
+  private nosCooldown = 0;
+  private rearGrip = 1;
   readonly wheelTravel = new Float32Array(4);
-  private wheelH = new Float32Array(4);
+  readonly wheelX = new Float32Array(4);
+  readonly wheelZ = new Float32Array(4);
+  readonly wheelH = new Float32Array(4);
   private g: GroundSample = { y: 0, s: 0, u: 0, onRoad: true, tx: 0, tz: 1 };
   private prevGround = 0;
   private first = true;
 
   constructor(private ground: GroundSampler) {}
+
+  setConfig(cfg: VehicleConfig): void {
+    this.cfg = cfg;
+    this.rpm = cfg.idle;
+    this.gear = 1;
+  }
 
   place(x: number, z: number, yaw: number, s: number): void {
     this.x = x;
@@ -79,8 +87,9 @@ export class VehiclePhysics {
     this.vLong = this.vLat = this.yawRate = 0;
     this.pitch = this.roll = this.pitchV = this.rollV = this.bodyVy = 0;
     this.gear = 1;
-    this.rpm = IDLE;
+    this.rpm = this.cfg.idle;
     this.needsReset = false;
+    this.rearGrip = 1;
     this.ground.sample(x, z, s, this.g);
     this.s = this.g.s;
     this.u = this.g.u;
@@ -95,12 +104,16 @@ export class VehiclePhysics {
   }
 
   update(dt: number, inp: DriveInput, wet: number): void {
-    const n = Math.max(1, Math.ceil(dt / (1 / 60)));
+    const n = Math.max(1, Math.ceil(dt / (1 / 120)));
     const h = dt / n;
     for (let i = 0; i < n; i++) this.step(h, inp, wet);
   }
 
   private step(dt: number, inp: DriveInput, wet: number): void {
+    const c = this.cfg;
+    const WB = c.wheelbase;
+    const TRK = c.track;
+    const M = c.mass;
     const sinY = Math.sin(this.yaw);
     const cosY = Math.cos(this.yaw);
     const fx = sinY, fz = cosY, lx = cosY, lz = -sinY;
@@ -113,31 +126,35 @@ export class VehiclePhysics {
     const onRoad = gs.onRoad;
     this.onRoad = onRoad;
     for (let i = 0; i < 4; i++) {
-      const ox = i & 1 ? -TRACK / 2 : TRACK / 2;
-      const oz = i < 2 ? WHEELBASE / 2 : -WHEELBASE / 2;
-      this.ground.sample(this.x + fx * oz + lx * ox, this.z + fz * oz + lz * ox, this.s, gs);
+      const ox = i & 1 ? -TRK / 2 : TRK / 2;
+      const oz = i < 2 ? WB / 2 : -WB / 2;
+      const wx = this.x + fx * oz + lx * ox;
+      const wz = this.z + fz * oz + lz * ox;
+      this.ground.sample(wx, wz, this.s, gs);
       this.wheelH[i] = gs.y;
+      this.wheelX[i] = wx;
+      this.wheelZ[i] = wz;
     }
     const wh = this.wheelH;
     const hF = (wh[0] + wh[1]) / 2, hR = (wh[2] + wh[3]) / 2;
     const hL = (wh[0] + wh[2]) / 2, hRt = (wh[1] + wh[3]) / 2;
     const ground = (hF + hR) / 2;
-    const slopeP = (hF - hR) / WHEELBASE;
-    const slopeR = (hL - hRt) / TRACK;
+    const slopeP = (hF - hR) / WB;
+    const slopeR = (hL - hRt) / TRK;
 
-    const mu = (onRoad ? 1.05 : 0.62) * (1 - 0.28 * wet);
+    const mu = (onRoad ? c.mu : c.mu * 0.6) * (1 - 0.28 * wet);
     const vL0 = this.vLong;
     const vT0 = this.vLat;
     const spd = Math.abs(vL0);
+    const w0 = this.yawRate;
 
     // --- pedal logic
-    let throttle = inp.throttle;
-    let brake = inp.brake;
+    const throttle = inp.throttle;
+    const brake = inp.brake;
     let driveDir = 0;
     let brakeCmd = 0;
-    if (throttle > 0.01 && brake > 0.01) {
-      brakeCmd = brake;
-    } else if (throttle > 0.01) {
+    if (throttle > 0.01 && brake > 0.01) brakeCmd = brake;
+    else if (throttle > 0.01) {
       if (vL0 < -0.6) brakeCmd = 1;
       else driveDir = 1;
     } else if (brake > 0.01) {
@@ -145,92 +162,134 @@ export class VehiclePhysics {
       else driveDir = -1;
     }
     const thr = driveDir > 0 ? throttle : driveDir < 0 ? brake : 0;
-    this.braking = brakeCmd > 0.05 || inp.handbrake;
+    const hand = inp.handbrake;
+    this.handbrakeOn = hand;
+    this.braking = brakeCmd > 0.05 || hand;
+
+    // --- NOS: ~7 s of continuous boost, recharges automatically when released
+    const wantNos = inp.nos && driveDir > 0 && !this.nosLocked;
+    if (wantNos && this.nos > 0) {
+      this.nosActive = true;
+      this.nos = Math.max(0, this.nos - dt / NOS_DURATION);
+      this.nosCooldown = 0.6;
+      if (this.nos <= 0) {
+        this.nosLocked = true;
+        this.nosActive = false;
+      }
+    } else {
+      this.nosActive = false;
+      this.nosCooldown = Math.max(0, this.nosCooldown - dt);
+      if (this.nosCooldown <= 0) this.nos = Math.min(1, this.nos + dt / NOS_RECHARGE);
+      if (this.nosLocked && this.nos > 0.2) this.nosLocked = false;
+      if (!inp.nos && this.nosLocked && this.nos > 0.2) this.nosLocked = false;
+    }
+    this.nosBoost = damp(this.nosBoost, this.nosActive ? 1 : 0, this.nosActive ? 7 : 5, dt);
 
     // --- gearbox / rpm
     if (driveDir < 0 && vL0 < 0.6) this.gear = -1;
     else if (this.gear < 0 && driveDir > 0) this.gear = 1;
-    const ratio = gearRatio(this.gear) * FINAL;
-    const wheelRpm = (spd / WHEEL_R) * ratio * (60 / TAU);
+    const topGear = c.gears.length - 1;
+    const ratio = (this.gear < 0 ? c.reverse : c.gears[this.gear]) * c.finalDrive;
+    const wheelRpm = (spd / c.wheelR) * ratio * (60 / TAU);
     if (this.gear > 0) {
       this.shiftTimer = Math.max(0, this.shiftTimer - dt);
       if (this.shiftTimer <= 0) {
-        if (this.gear < 6 && wheelRpm > 5400 + thr * 900) {
+        if (this.gear < topGear && wheelRpm > c.redline * 0.8 + thr * c.redline * 0.1) {
           this.gear++;
-          this.shiftTimer = 0.22;
-        } else if (this.gear > 1 && wheelRpm < 2000) {
+          this.shiftTimer = 0.2;
+        } else if (this.gear > 1 && wheelRpm < c.redline * 0.3) {
           this.gear--;
           this.shiftTimer = 0.12;
         }
       }
     }
-    const launch = IDLE + thr * 3200 * (1 - smoothstep(0, 12, spd));
-    const rpmTarget = Math.min(6800, Math.max(wheelRpm, launch, IDLE));
+    const launch = c.idle + thr * c.redline * 0.45 * (1 - smoothstep(0, 12, spd));
+    const rpmTarget = Math.min(c.redline, Math.max(wheelRpm, launch, c.idle));
     this.rpm = damp(this.rpm, rpmTarget, 10, dt);
 
     // --- longitudinal forces
-    const tq = TORQUE_PEAK * clamp(1 - Math.pow((this.rpm - 4300) / 4600, 2) * 0.85, 0.3, 1);
+    const tq = c.torque * clamp(1 - Math.pow((this.rpm - c.peakRpm) / c.rpmRange, 2) * 0.85, 0.3, 1);
     let drive = 0;
     if (driveDir !== 0 && (this.shiftTimer <= 0 || this.gear < 0)) {
-      drive = driveDir * thr * (tq * ratio * 0.88) / WHEEL_R;
+      drive = (driveDir * thr * (tq * ratio * 0.88)) / c.wheelR;
     }
-    const vmax = driveDir > 0 ? V_MAX : 9;
-    drive *= clamp((vmax - spd) / 4, 0, 1);
-    if (inp.handbrake) drive *= 0.2;
-    const maxTrac = mu * MASS * G * 0.62;
+    drive *= 1 + 0.6 * this.nosBoost;
+    const vmax = driveDir > 0 ? c.vMax * (1 + 0.09 * this.nosBoost) : 9;
+    drive *= clamp((vmax - spd) / (c.vMax * 0.08 + 2), 0, 1);
+    if (hand) drive *= 0.6;
+    const FzR = M * G * (1 - c.frontWeight);
+    const FzF = M * G * c.frontWeight;
+    const maxTrac = mu * FzR * 0.98;
+    const wheelspin = Math.abs(drive) > maxTrac;
     drive = clamp(drive, -maxTrac, maxTrac);
     const sgn = Math.tanh(vL0 * 3);
-    const rr = (onRoad ? 0.016 : 0.075) * MASS * G;
-    const resist = rr * sgn + DRAG * vL0 * spd;
-    const eb = driveDir === 0 && this.gear > 0 ? 260 * clamp(this.rpm / 4000, 0, 1.5) * sgn : 0;
-    let aF = (drive - resist - eb) / MASS - G * slopeP;
-    const bF = brakeCmd * 9800 + (inp.handbrake ? 3500 : 0);
+    const rr = (onRoad ? 0.016 : 0.075) * M * G;
+    const resist = rr * sgn + c.drag * vL0 * spd;
+    const eb = driveDir === 0 && this.gear > 0 ? 260 * (M / 1250) * clamp(this.rpm / 4000, 0, 1.5) * sgn : 0;
+    const aF = (drive - resist - eb) / M - G * slopeP;
+    const bF = brakeCmd * c.brake + (hand ? 3600 * (M / 1250) : 0);
 
-    // --- integrate longitudinal (+ rotating frame coupling)
-    const w = this.yawRate;
-    let vL = vL0 + aF * dt + w * vT0 * dt;
-    const db = Math.min(Math.abs(vL), (bF / MASS) * dt);
+    // --- steering
+    const dMax = c.steerMax / (1 + Math.pow(spd / c.steerFall, 1.7)) + 0.045;
+    const delta = inp.steer * dMax;
+    this.steerAngle = delta;
+
+    // --- handbrake: drop rear grip fast, restore smoothly
+    const rgTarget = hand && spd > 2.5 ? 0.27 : 1;
+    this.rearGrip += (rgTarget - this.rearGrip) * (1 - Math.exp(-(rgTarget < this.rearGrip ? 16 : 2.6) * dt));
+
+    // --- dynamic bicycle tyre model
+    const a = WB * (1 - c.frontWeight);
+    const b = WB - a;
+    const Iz = M * (a * b + 0.25);
+    const dir = vL0 >= 0 ? 1 : -1;
+    const vls = Math.max(spd, 1.5);
+    const alphaF = Math.atan2(vT0 + a * w0, vls) - dir * delta;
+    const alphaR = Math.atan2(vT0 - b * w0, vls);
+    const muF = mu * c.gripFront;
+    const muR = mu * c.gripRear * this.rearGrip;
+    const fracF = clamp((bF * 0.62) / (muF * FzF), 0, 0.92);
+    const fracR = clamp(Math.abs(drive) / (muR * FzR + 1), 0, 0.92);
+    const lowF = smoothstep(0.4, 4, spd);
+    const AS = 0.11;
+    const FyF = -muF * FzF * Math.sqrt(1 - fracF * fracF) * Math.tanh(alphaF / AS) * lowF;
+    const FyR = -muR * FzR * Math.sqrt(1 - fracR * fracR) * Math.tanh(alphaR / AS) * lowF;
+    const cd = Math.cos(delta);
+    const aTire = (FyF * cd + FyR) / M;
+    const yawAcc = (a * FyF * cd - b * FyR) / Iz;
+
+    // --- integrate
+    let vL = vL0 + (aF - (FyF * Math.sin(delta)) / M) * dt + w0 * vT0 * dt;
+    const db = Math.min(Math.abs(vL), (bF / M) * dt);
     vL -= Math.sign(vL) * db;
     if (driveDir === 0 && brakeCmd === 0 && Math.abs(vL) < 0.25 && Math.abs(G * slopeP) < 2.0) vL *= 0.9;
-    const aLongEff = (vL - vL0 - w * vT0 * dt) / dt;
-
-    // --- lateral tyre model (friction circle)
-    const gripBase = onRoad ? 8.5 : 4.0;
-    const grip = gripBase * (1 - 0.35 * wet) * (inp.handbrake ? 0.22 : 1);
-    const aMaxFull = mu * G;
-    const frac = clamp(Math.abs(aLongEff) / aMaxFull, 0, 0.95);
-    const aMax = aMaxFull * Math.sqrt(1 - frac * frac) * (inp.handbrake ? 0.55 : 1);
-    const aTire = clamp(-grip * vT0, -aMax, aMax);
-    const slopeLat = (G * (hRt - hL)) / TRACK;
-    let vT = vT0 + (aTire + slopeLat) * dt - w * vL0 * dt;
-    // sliding scrubs speed
-    const scrub = Math.min(Math.abs(vL), 0.35 * Math.abs(vT) * dt);
+    const aLongEff = (vL - vL0 - w0 * vT0 * dt) / dt;
+    const slopeLat = (G * (hRt - hL)) / TRK;
+    let vT = vT0 + (aTire + slopeLat - w0 * vL0) * dt;
+    let w = w0 + (yawAcc - w0 * 0.35) * dt;
+    // blend toward kinematic steering at very low speed (avoids tyre-model singularities)
+    const hs = smoothstep(1.5, 7, spd);
+    if (hs < 1) {
+      const wK = (vL * Math.tan(delta)) / WB;
+      w = wK + (w - wK) * hs;
+      vT *= Math.exp(-7 * (1 - hs) * dt);
+    }
+    const scrub = Math.min(Math.abs(vL), 0.3 * Math.abs(vT) * dt);
     vL -= Math.sign(vL) * scrub;
-
-    // --- steering / yaw
-    const sp = Math.abs(vL);
-    const dMax = 0.62 / (1 + Math.pow(sp / 13, 1.7)) + 0.045;
-    this.steerAngle = inp.steer * dMax;
-    let wT = (vL * Math.tan(this.steerAngle)) / WHEELBASE;
-    const wCap = (1.15 * mu * G) / Math.max(sp, 3);
-    wT = clamp(wT, -wCap, wCap);
-    if (inp.handbrake && sp > 4) wT *= 1.55;
-    const resp = inp.handbrake ? 11 : 7.5;
-    this.yawRate += (wT - this.yawRate) * (1 - Math.exp(-resp * dt));
-    this.yaw += this.yawRate * dt;
-
+    this.yawRate = w;
+    this.yaw += w * dt;
     this.vLong = vL;
     this.vLat = vT;
     this.x += (fx * vL + lx * vT) * dt;
     this.z += (fz * vL + lz * vT) * dt;
 
-    // --- guardrail collision (only where a fence actually exists)
+    // --- barrier collision (continuous roadside wall)
     const side = cU > 0 ? 1 : -1;
-    const lim = FENCE_U - 0.1;
-    const reach = Math.abs(cU) + 0.95;
+    const lim = BARRIER_INNER - 0.04;
+    const reach = Math.abs(cU) + c.halfWidth;
     this.impact = Math.max(0, this.impact - dt * 3);
-    if (reach > lim && this.ground.fence(cS, side)) {
-      const nx = cTz * side, nz = -cTx * side; // outward normal
+    if (reach > lim) {
+      const nx = cTz * side, nz = -cTx * side;
       const pen = reach - lim;
       this.x -= nx * pen;
       this.z -= nz * pen;
@@ -238,9 +297,8 @@ export class VehiclePhysics {
       const wvz = fz * this.vLong + lz * this.vLat;
       const vOut = wvx * nx + wvz * nz;
       if (vOut > 0) {
-        const k = 1.25;
-        const nvx = wvx - nx * vOut * k;
-        const nvz = wvz - nz * vOut * k;
+        const nvx = wvx - nx * vOut * 1.25;
+        const nvz = wvz - nz * vOut * 1.25;
         this.vLong = (nvx * fx + nvz * fz) * 0.94;
         this.vLat = nvx * lx + nvz * lz;
         const roadYaw = Math.atan2(cTx, cTz);
@@ -251,13 +309,13 @@ export class VehiclePhysics {
       }
     }
     this.distance += Math.abs(vL) * dt;
-    this.spinFront += (vL / WHEEL_R) * dt;
-    if (!inp.handbrake) this.spinRear += (vL / WHEEL_R) * dt;
+    this.spinFront += (vL / c.wheelR) * dt;
+    if (!hand) this.spinRear += (vL / c.wheelR) * dt;
 
     // --- body dynamics
     this.aLong = damp(this.aLong, aLongEff, 8, dt);
     this.aLat = damp(this.aLat, aTire, 10, dt);
-    const pitchT = -Math.atan(slopeP) - 0.0085 * this.aLong;
+    const pitchT = -Math.atan(slopeP) - 0.0085 * this.aLong * (1250 / M) ** 0.3;
     const rollT = Math.atan(slopeR) + 0.0125 * this.aLat;
     this.pitchV += (-62 * (this.pitch - pitchT) - 9.5 * this.pitchV) * dt;
     this.pitch += this.pitchV * dt;
@@ -275,18 +333,27 @@ export class VehiclePhysics {
     if (this.bodyY < ground - 0.02) this.bodyY = ground - 0.02;
     const sP = Math.sin(this.pitch), sR = Math.sin(this.roll);
     for (let i = 0; i < 4; i++) {
-      const ox = i & 1 ? -TRACK / 2 : TRACK / 2;
-      const oz = i < 2 ? WHEELBASE / 2 : -WHEELBASE / 2;
+      const ox = i & 1 ? -TRK / 2 : TRK / 2;
+      const oz = i < 2 ? WB / 2 : -WB / 2;
       const plane = this.bodyY - oz * sP + ox * sR;
       const target = clamp(wh[i] - plane, -0.14, 0.1);
       this.wheelTravel[i] += (target - this.wheelTravel[i]) * (1 - Math.exp(-30 * dt));
     }
 
-    // --- audio slip estimate
-    let slip = sp > 3 ? clamp((Math.abs(vT) - 1.2) / 4, 0, 1) : 0;
-    if (brakeCmd > 0.8 && sp > 8) slip = Math.max(slip, 0.4 * brakeCmd);
-    if (inp.handbrake && sp > 5) slip = Math.max(slip, 0.8);
-    this.slip = slip;
+    // --- skid intensity from real tyre slip (not just the handbrake)
+    let sf = clamp((Math.abs(alphaF) - 0.1) / 0.1, 0, 1);
+    let sr = clamp((Math.abs(alphaR) - 0.1) / 0.1, 0, 1);
+    if (brakeCmd > 0.85 && spd > 14) sf = Math.max(sf, clamp((spd - 14) / 25, 0, 0.6) * brakeCmd);
+    if (hand && spd > 4) sr = Math.max(sr, clamp(spd / 10, 0, 1) * 0.95);
+    if (wheelspin && spd < 18 && driveDir > 0) sr = Math.max(sr, 0.65);
+    const k = onRoad ? 1 : 0.35;
+    if (spd < 2.5) {
+      sf = 0;
+      sr = hand ? 0 : sr * 0.5;
+    }
+    this.skidFront = damp(this.skidFront, sf * k, 18, dt);
+    this.skidRear = damp(this.skidRear, sr * k, 18, dt);
+    this.slip = Math.max(this.skidFront * 0.85, this.skidRear);
 
     if (Math.abs(this.u) > 45 || !isFinite(this.x) || !isFinite(this.z)) this.needsReset = true;
   }

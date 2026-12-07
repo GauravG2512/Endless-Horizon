@@ -4,6 +4,7 @@ export class Input {
   /** +1 = steer left, -1 = steer right. */
   steer = 0;
   handbrake = false;
+  nos = false;
   enabled = false;
 
   onPause: () => void = () => {};
@@ -24,7 +25,7 @@ export class Input {
       return;
     }
     if (!this.enabled) return;
-    if (e.code === 'Space' || e.code.startsWith('Arrow')) e.preventDefault();
+    if (e.code === 'Space' || e.code.startsWith('Arrow') || e.code === 'ShiftLeft') e.preventDefault();
     if (!e.repeat) {
       if (e.code === 'KeyC') this.onCamera();
       else if (e.code === 'KeyR') this.onReset();
@@ -42,6 +43,7 @@ export class Input {
       this.brake = 0;
       this.steer = 0;
       this.handbrake = false;
+      this.nos = false;
       return;
     }
     const k = this.keys;
@@ -51,6 +53,7 @@ export class Input {
     const right = k.has('KeyD') || k.has('ArrowRight');
     this.steer = (left ? 1 : 0) - (right ? 1 : 0);
     this.handbrake = k.has('Space');
+    this.nos = k.has('ShiftLeft');
   }
 
   clear(): void {

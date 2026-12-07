@@ -31,7 +31,7 @@ export function defaultSettings(): Settings {
 function sanitize(s: Settings): Settings {
   if (!(s.quality in PRESETS)) s.quality = 'low';
   s.volume = clamp(Number(s.volume) || 0, 0, 1);
-  s.renderDistance = clamp(Number(s.renderDistance) || 800, 300, 1600);
+  s.renderDistance = clamp(Number(s.renderDistance) || 800, 300, 2200);
   s.vegetation = clamp(Number(s.vegetation) || 0, 0, 1);
   s.shadows = (clamp(Math.round(Number(s.shadows) || 0), 0, 2) as 0 | 1 | 2);
   s.timeSpeed = clamp(Number(s.timeSpeed) || 0, 0, 10);
