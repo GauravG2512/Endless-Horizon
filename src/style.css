@@ -54,3 +54,26 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: #0b0f14; col
 .panel .actions { margin-top: 16px; display: flex; justify-content: flex-end; gap: 10px; }
 .panel p { color: var(--dim); font-size: 14px; line-height: 1.65; margin: 0 0 10px; }
 .panel kbd { background: rgba(255,255,255,0.1); border-radius: 5px; padding: 1px 6px; font: 12px ui-monospace, Consolas, monospace; color: var(--fg); }
+.hud .compass { margin-top: 2px; color: var(--accent); font-size: 12px; letter-spacing: 0.2em; }
+.hud .nos { margin: 10px auto 0; width: 220px; display: flex; align-items: center; gap: 8px; }
+.hud .nos-label { font-size: 11px; letter-spacing: 0.2em; color: var(--dim); }
+.hud .nos-bar { flex: 1; height: 8px; border-radius: 6px; background: rgba(255,255,255,0.16); overflow: hidden; border: 1px solid rgba(255,255,255,0.12); }
+.hud .nos-fill { height: 100%; width: 100%; background: linear-gradient(90deg, #3aa0ff, #9be4ff); transition: width 0.08s linear; }
+.hud .nos.active .nos-fill { background: linear-gradient(90deg, #7fd0ff, #ffffff); box-shadow: 0 0 12px #7fd0ff; }
+.hud .nos.low .nos-fill { background: linear-gradient(90deg, #ff6a3a, #ffb36a); }
+.cards { display: flex; gap: 18px; flex-wrap: wrap; justify-content: center; padding: 0 16px; max-width: 1200px; }
+.card { background: var(--panel); color: var(--fg); border: 1px solid rgba(255,255,255,0.12); border-radius: 18px; padding: 22px 20px; width: 260px; font: inherit; text-align: center; cursor: pointer; backdrop-filter: blur(12px); transition: transform 0.15s, border-color 0.15s, background 0.15s; }
+.card:hover { transform: translateY(-3px); border-color: rgba(255,255,255,0.35); }
+.card.sel { border-color: var(--accent); background: rgba(242,166,90,0.12); }
+.card-icon { font-size: 40px; font-weight: 200; margin-bottom: 8px; color: var(--accent); }
+.card-title { font-size: 17px; letter-spacing: 0.06em; margin-bottom: 6px; }
+.card-desc { font-size: 13px; color: var(--dim); line-height: 1.5; min-height: 40px; }
+.card.veh { width: 330px; padding: 14px 16px 16px; }
+.card-img { width: 100%; height: 170px; object-fit: contain; display: block; margin-bottom: 6px; border-radius: 10px; background: rgba(0,0,0,0.25); }
+.stats-grid { margin-top: 10px; text-align: left; }
+.stat { display: grid; grid-template-columns: 92px 1fr 70px; gap: 8px; align-items: center; font-size: 12px; padding: 3px 0; }
+.stat-l { color: var(--dim); }
+.stat-v { color: var(--fg); text-align: right; font-variant-numeric: tabular-nums; }
+.stat-bar { height: 6px; border-radius: 4px; background: rgba(255,255,255,0.12); overflow: hidden; }
+.stat-fill { height: 100%; background: var(--accent); }
+.screen .actions { display: flex; gap: 12px; margin-top: 8px; align-items: center; }

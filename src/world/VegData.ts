@@ -1,8 +1,9 @@
 import * as THREE from 'three';
 
-export const VT = { PINE: 0, TREE: 1, BUSH: 2, ROCK: 3, GRASS: 4, POST: 5, RAIL: 6, SIGN: 7 } as const;
-export const VEG_TYPE_COUNT = 8;
-export const VEG_CAPS: number[] = [420, 220, 140, 60, 520, 56, 110, 4];
+export const VT = { PINE: 0, TREE: 1, BUSH: 2, ROCK: 3, GRASS: 4, POST: 5, RAIL: 6, SIGN: 7, BOX: 8, ROOF: 9, CYL: 10 } as const;
+export const VEG_TYPE_COUNT = 11;
+export const VEG_CAPS: number[] = [420, 220, 140, 60, 520, 56, 110, 4, 380, 140, 40];
+export const MAX_LIGHTS = 48;
 
 const _e = new THREE.Euler();
 const _q = new THREE.Quaternion();
@@ -10,11 +11,18 @@ const _p = new THREE.Vector3();
 const _s = new THREE.Vector3();
 const _m = new THREE.Matrix4();
 
-/** Per-chunk instance data (matrices + colours) for every vegetation type. */
+/** Per-chunk instance data (matrices + colours) for every vegetation / building type. */
 export class VegData {
   mat: Float32Array[] = [];
   col: Float32Array[] = [];
   count: number[] = [];
+  /** window seed per building box (0 = no windows) */
+  win = new Float32Array(VEG_CAPS[VT.BOX]);
+  /** street / signal lights: x,y,z,r,g,b */
+  lights = new Float32Array(MAX_LIGHTS * 6);
+  lightCount = 0;
+  /** water depth grid (waterLevel - terrainY, clamped); -9 where no water */
+  wd: Float32Array = new Float32Array(0);
 
   constructor() {
     for (let i = 0; i < VEG_TYPE_COUNT; i++) {
@@ -26,6 +34,7 @@ export class VegData {
 
   clear(): void {
     for (let i = 0; i < VEG_TYPE_COUNT; i++) this.count[i] = 0;
+    this.lightCount = 0;
   }
 
   push(type: number, x: number, y: number, z: number, yaw: number, sx: number, sy: number, sz: number,
@@ -45,5 +54,19 @@ export class VegData {
     c[o + 2] = b;
     this.count[type] = n + 1;
     return true;
+  }
+
+  /** Unit box scaled to (lateral w, h, along d), base at y. win > 0 enables the window shader. */
+  pushBox(x: number, y: number, z: number, yaw: number, w: number, h: number, d: number, r: number, g: number, b: number, win = 0): void {
+    const n = this.count[VT.BOX];
+    if (this.push(VT.BOX, x, y, z, yaw, w, h, d, r, g, b)) this.win[n] = win;
+  }
+
+  addLight(x: number, y: number, z: number, r: number, g: number, b: number): void {
+    if (this.lightCount >= MAX_LIGHTS) return;
+    const o = this.lightCount * 6;
+    const l = this.lights;
+    l[o] = x; l[o + 1] = y; l[o + 2] = z; l[o + 3] = r; l[o + 4] = g; l[o + 5] = b;
+    this.lightCount++;
   }
 }

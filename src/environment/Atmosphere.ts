@@ -24,7 +24,7 @@ const SKY_FRAG = [
   '  float t = pow(clamp(d.y, 0.0, 1.0), 0.55);',
   '  vec3 col = mix(uHorizon, uTop, t);',
   '  float sd = max(dot(d, uSunDir), 0.0);',
-  '  col += uSunColor * (pow(sd, 8.0) * 0.22 + pow(sd, 260.0) * 1.6) * uGlow;',
+  '  col += uSunColor * (pow(sd, 8.0) * 0.22 + smoothstep(0.9993, 0.99985, sd) * 2.4 + pow(sd, 260.0) * 0.5) * uGlow;',
   '  col += uSunColor * pow(sd, 3.0) * exp(-abs(d.y) * 7.0) * 0.35 * uGlow;',
   '  gl_FragColor = vec4(col, 1.0);',
   '  #include <tonemapping_fragment>',

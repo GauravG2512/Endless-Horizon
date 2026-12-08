@@ -76,6 +76,11 @@ export class LightingManager {
     this.headlight.intensity = 1400 * f;
   }
 
+  /** Re-parent the headlight to a new vehicle body. */
+  attachTo(body: THREE.Object3D): void {
+    body.add(this.headlight, this.headlight.target);
+  }
+
   update(sky: SkyState, env: EnvState, target: THREE.Vector3): void {
     this.hemi.color.copy(env.hemiSky);
     this.hemi.groundColor.copy(env.hemiGround);
