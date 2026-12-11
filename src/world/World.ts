@@ -1,3 +1,4 @@
+import { Features } from './Features';
 import * as THREE from 'three';
 import { RoadGenerator, RoadPoint, makeRoadPoint, ROAD_EDGE } from './RoadGenerator';
 import { TerrainGenerator } from './TerrainGenerator';
@@ -42,6 +43,8 @@ export class World implements GroundSampler {
   readonly road: RoadGenerator;
   readonly terrain: TerrainGenerator;
   readonly vegetation: VegetationGenerator;
+  readonly features: Features;
+  readonly waterMat: THREE.MeshPhongMaterial;
   readonly chunks: ChunkManager;
   readonly terrainMat: THREE.MeshLambertMaterial;
   readonly roadMat: THREE.MeshPhongMaterial;
@@ -54,7 +57,11 @@ export class World implements GroundSampler {
     this.cfg = cfg;
     this.road = new RoadGenerator(seed);
     this.terrain = new TerrainGenerator(seed);
-    this.vegetation = new VegetationGenerator(this.terrain, seed);
+    this.features = new Features(seed, this.road);
+    this.waterMat = new THREE.MeshPhongMaterial({
+      color: 0x2f6f8f, transparent: true, opacity: 0.8, shininess: 110, specular: 0x9fb2c0, depthWrite: false, flatShading: true,
+    });
+    this.vegetation = new VegetationGenerator(this.terrain, seed, this.features);
     this.terrainMat = new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true });
     this.roadMat = new THREE.MeshPhongMaterial({
       map: makeRoadTexture(maxAniso), color: 0xffffff, specular: 0x1a1a1a, shininess: 24,
@@ -63,7 +70,7 @@ export class World implements GroundSampler {
     this.barrierMat = new THREE.MeshStandardMaterial({
       color: 0x788087, emissive: 0x111416, metalness: 0.35, roughness: 0.55, side: THREE.DoubleSide,
     });
-    this.chunks = new ChunkManager(this.group, this.road, this.terrain, this.vegetation, this.terrainMat, this.roadMat, this.barrierMat, cfg);
+    this.chunks = new ChunkManager(this.group, this.road, this.terrain, this.vegetation, this.terrainMat, this.roadMat, this.barrierMat, this.features, this.waterMat, cfg);
     this.group.add(this.vegetation.group);
     scene.add(this.group);
   }
@@ -116,6 +123,7 @@ export class World implements GroundSampler {
     this.terrainMat.dispose();
     this.roadMat.map?.dispose();
     this.roadMat.dispose();
+    this.waterMat.dispose();
     this.barrierMat.dispose();
   }
 }

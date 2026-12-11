@@ -273,6 +273,7 @@ export class Game {
       this.weather.update(dt);
       this.world.update(p.s, 1);
       this.world.setWetness(this.weather.wet);
+      this.world.vegetation.setNight(this.tod.state.night);
       this.updateTraffic(dt);
       this.skid.update(dt, p.wheelX, p.wheelZ, p.wheelH, this.car.skid, 0.13);
     }

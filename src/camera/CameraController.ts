@@ -52,6 +52,13 @@ export class CameraController {
     const p = car.physics;
     const model = car.model;
     this.time += dt;
+    if (!isFinite(this.camY) || !isFinite(this.camYaw)) {
+      this.camYaw = isFinite(p.yaw) ? p.yaw : 0;
+      this.camY = (isFinite(p.bodyY) ? p.bodyY : 0) + 3;
+    }
+    if (!isFinite(this.headX) || !isFinite(this.headY) || !isFinite(this.headZ) || !isFinite(this.lookX)) {
+      this.headX = model.eyeBase.x; this.headY = model.eyeBase.y; this.headZ = model.eyeBase.z; this.lookX = model.eyeBase.x;
+    }
     if (!this.init) {
       this.camYaw = p.yaw;
       this.camY = p.bodyY + 3;

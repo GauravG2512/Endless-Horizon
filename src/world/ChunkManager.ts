@@ -1,3 +1,4 @@
+import { Features, ZoneInfo, WaterInfo, makeZone } from './Features';
 import * as THREE from 'three';
 import { RoadGenerator, makeRoadPoint, ROAD_EDGE } from './RoadGenerator';
 import { TerrainGenerator, NEAR_U } from './TerrainGenerator';
@@ -15,7 +16,10 @@ export class ChunkManager {
   private pool: Chunk[] = [];
   private all: Chunk[] = [];
   private active: Chunk[] = [];
-  private us = new Float32Array(COLS_PER_SIDE * 2);
+  private us = new Float32Array(64);
+  private waterMeshes = new Map<Chunk, { mesh: THREE.Mesh; pos: Float32Array }>();
+  private zn: ZoneInfo = makeZone();
+  private wf: WaterInfo = { mask: 0, level: -1e9 };
   private terrainIndex!: THREE.BufferAttribute;
   private roadIndex!: THREE.BufferAttribute;
   private rp = makeRoadPoint();
@@ -31,6 +35,8 @@ export class ChunkManager {
     private terrainMat: THREE.Material,
     private roadMat: THREE.Material,
     private barrierMat: THREE.Material,
+    private features: Features,
+    private waterMat: THREE.Material,
     cfg: WorldConfig,
   ) {
     this.cfg = cfg;
@@ -43,7 +49,7 @@ export class ChunkManager {
 
   private setup(): void {
     const cfg = this.cfg;
-    const N = COLS_PER_SIDE;
+    const N = cfg.colsPerSide;
     const E = cfg.lateralExtent;
     for (let k = 0; k < N; k++) {
       const u = NEAR_U + (E - NEAR_U) * Math.pow(k / (N - 1), 1.6);
@@ -79,6 +85,20 @@ export class ChunkManager {
       this.parent.add(ch.terrain);
       this.parent.add(ch.road);
       this.parent.add(ch.barrier);
+      const wvc = (rows + 1) * cols;
+      const wpos = new Float32Array(wvc * 3);
+      const wg = new THREE.BufferGeometry();
+      const wa = new THREE.BufferAttribute(wpos, 3);
+      wa.setUsage(THREE.DynamicDrawUsage);
+      wg.setAttribute('position', wa);
+      wg.setIndex(this.terrainIndex);
+      const wm = new THREE.Mesh(wg, this.waterMat);
+      wm.matrixAutoUpdate = false;
+      wm.visible = false;
+      wm.renderOrder = 1;
+      this.parent.add(wm);
+      ch.veg.wd = new Float32Array(wvc);
+      this.waterMeshes.set(ch, { mesh: wm, pos: wpos });
       this.all.push(ch);
       this.pool.push(ch);
     }
@@ -91,6 +111,7 @@ export class ChunkManager {
       this.parent.remove(ch.terrain);
       this.parent.remove(ch.road);
       this.parent.remove(ch.barrier);
+      this.disposeWater(ch);
       ch.dispose();
     }
     this.all = [];
@@ -102,10 +123,21 @@ export class ChunkManager {
     this.setup();
   }
 
+  private disposeWater(ch: Chunk): void {
+    const w = this.waterMeshes.get(ch);
+    if (w) {
+      this.parent.remove(w.mesh);
+      w.mesh.geometry.dispose();
+      this.waterMeshes.delete(ch);
+    }
+  }
+
   private release(ch: Chunk): void {
     ch.active = false;
     ch.terrain.visible = false;
     ch.road.visible = false;
+    const wmesh = this.waterMeshes.get(ch);
+    if (wmesh) wmesh.mesh.visible = false;
     ch.barrier.visible = false;
     this.pool.push(ch);
   }
@@ -125,6 +157,11 @@ export class ChunkManager {
     const tp = ch.terrainPos;
     const tc = ch.terrainCol;
     const hs = ch.heights;
+    const zn = this.zn;
+    const wf = this.wf;
+    const water = this.waterMeshes.get(ch)!;
+    const wp = water.pos;
+    let anyWater = false;
     for (let r = 0; r <= rows; r++) {
       const s = index * L + r * dz;
       this.road.eval(s, rp);
@@ -132,17 +169,33 @@ export class ChunkManager {
       ch.rowPts[pi] = rp.x; ch.rowPts[pi + 1] = rp.y; ch.rowPts[pi + 2] = rp.z;
       ch.rowPts[pi + 3] = rp.tx; ch.rowPts[pi + 4] = rp.tz; ch.rowPts[pi + 5] = rp.ty;
       const nx = rp.tz, nz = -rp.tx;
+      this.features.zoneAt(s, zn);
       for (let c = 0; c < cols; c++) {
         const u = us[c];
         const d = Math.abs(u);
         const x = rp.x + nx * u;
         const z = rp.z + nz * u;
-        const off = d <= NEAR_U ? 0 : this.terrain.offset(x, z, d, E);
-        const y = rp.y + off;
+        const off = d <= NEAR_U ? 0 : this.terrain.offset(x, z, d, E, zn);
+        let y = rp.y + off;
+        this.features.waterAt(s, u, wf);
+        let bank = 0;
+        if (wf.mask > 0.001) {
+          y += (wf.level - 2.4 - y) * wf.mask;
+          bank = wf.mask;
+        }
         const vi = r * cols + c;
         tp[vi * 3] = x; tp[vi * 3 + 1] = y; tp[vi * 3 + 2] = z;
         hs[vi] = y;
-        this.terrain.color(x, z, d, off, col);
+        const lvl = wf.mask > 0.02 ? wf.level : -1e9;
+        ch.veg.wd[vi] = lvl > -1e8 ? Math.max(-9, lvl - y) : -9;
+        wp[vi * 3] = x; wp[vi * 3 + 2] = z;
+        if (lvl > y) {
+          wp[vi * 3 + 1] = lvl;
+          anyWater = true;
+        } else {
+          wp[vi * 3 + 1] = y - 0.6;
+        }
+        this.terrain.color(x, z, d, off, col, zn, bank);
         tc[vi * 3] = col.r; tc[vi * 3 + 1] = col.g; tc[vi * 3 + 2] = col.b;
       }
       // road ribbon (col 0 = right edge, col 1 = left edge)
@@ -189,6 +242,9 @@ export class ChunkManager {
     bg.attributes.position.needsUpdate = true;
     bg.computeVertexNormals();
     bg.computeBoundingSphere();
+    water.mesh.geometry.attributes.position.needsUpdate = true;
+    if (anyWater) water.mesh.geometry.computeBoundingSphere();
+    water.mesh.visible = anyWater;
     ch.terrain.visible = true;
     ch.road.visible = true;
     ch.barrier.visible = true;
@@ -238,6 +294,7 @@ export class ChunkManager {
       this.parent.remove(ch.terrain);
       this.parent.remove(ch.road);
       this.parent.remove(ch.barrier);
+      this.disposeWater(ch);
       ch.dispose();
     }
     this.all = [];

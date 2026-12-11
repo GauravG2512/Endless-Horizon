@@ -104,6 +104,7 @@ export class VehiclePhysics {
   }
 
   update(dt: number, inp: DriveInput, wet: number): void {
+    if (!(dt > 1e-5)) return;
     const n = Math.max(1, Math.ceil(dt / (1 / 120)));
     const h = dt / n;
     for (let i = 0; i < n; i++) this.step(h, inp, wet);
@@ -355,6 +356,7 @@ export class VehiclePhysics {
     this.skidRear = damp(this.skidRear, sr * k, 18, dt);
     this.slip = Math.max(this.skidFront * 0.85, this.skidRear);
 
-    if (Math.abs(this.u) > 45 || !isFinite(this.x) || !isFinite(this.z)) this.needsReset = true;
+    if (Math.abs(this.u) > 45 || !isFinite(this.x) || !isFinite(this.z) || !isFinite(this.bodyY) ||
+        !isFinite(this.yaw) || !isFinite(this.vLong) || !isFinite(this.pitch) || !isFinite(this.roll)) this.needsReset = true;
   }
 }
