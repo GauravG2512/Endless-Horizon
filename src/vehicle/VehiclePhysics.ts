@@ -56,6 +56,8 @@ export class VehiclePhysics {
   distance = 0;
   needsReset = false;
   impact = 0;
+  /** increments on every gear change (audio uses it for shift pops) */
+  shifts = 0;
   /** NOS */
   nos = 1;
   nosActive = false;
@@ -197,9 +199,11 @@ export class VehiclePhysics {
       if (this.shiftTimer <= 0) {
         if (this.gear < topGear && wheelRpm > c.redline * 0.8 + thr * c.redline * 0.1) {
           this.gear++;
+          this.shifts++;
           this.shiftTimer = 0.2;
         } else if (this.gear > 1 && wheelRpm < c.redline * 0.3) {
           this.gear--;
+          this.shifts++;
           this.shiftTimer = 0.12;
         }
       }
@@ -216,7 +220,7 @@ export class VehiclePhysics {
     }
     drive *= 1 + 0.6 * this.nosBoost;
     const vmax = driveDir > 0 ? c.vMax * (1 + 0.09 * this.nosBoost) : 9;
-    drive *= clamp((vmax - spd) / (c.vMax * 0.08 + 2), 0, 1);
+    drive *= clamp((vmax - spd) / (c.vMax * 0.012 + 0.5), 0, 1);
     if (hand) drive *= 0.6;
     const FzR = M * G * (1 - c.frontWeight);
     const FzF = M * G * c.frontWeight;

@@ -16,7 +16,7 @@ const INDUS = new THREE.Color(0x6a655c);
 const SAND = new THREE.Color(0xb7a67a);
 const FIELDS = [0x7ea540, 0xc9b25a, 0x6a4a30, 0x9ec44f].map((h) => new THREE.Color(h));
 
-export const NEAR_U = 5.2;
+export const NEAR_U = 8.2;
 
 export class TerrainGenerator {
   private sH: number;
@@ -35,8 +35,8 @@ export class TerrainGenerator {
 
   /** Height above the road elevation at the same road coordinate. d = |lateral offset|. */
   offset(x: number, z: number, d: number, E: number, zn?: ZoneInfo): number {
-    if (d < 5.6) return 0;
-    const ramp = smoothstep(5.6, 80, d);
+    if (d < 8.6) return 0;
+    const ramp = smoothstep(8.6, 83, d);
     const amp = zn ? (1 - 0.88 * zn.urban) * (1 + 1.1 * zn.mountain) : 1;
     const hills = fbm2(x * 0.0032, z * 0.0032, 4, this.sH) * 22 + 5;
     const det = fbm2(x * 0.017, z * 0.017, 2, this.sD) * 1.8;
@@ -66,17 +66,17 @@ export class TerrainGenerator {
       const ix = Math.floor((x * 0.92 + z * 0.39) / 70);
       const iz = Math.floor((z * 0.92 - x * 0.39) / 95);
       const f = FIELDS[hash32(ix * 73856093, iz * 19349663) & 3];
-      const w = zn.country * smoothstep(14, 40, d) * 0.85;
+      const w = zn.country * smoothstep(17, 43, d) * 0.85;
       r = lerp(r, f.r, w); g = lerp(g, f.g, w); b = lerp(b, f.b, w);
     }
-    const dry = (1 - smoothstep(5.6, 12, d)) * 0.65;
+    const dry = (1 - smoothstep(8.6, 15, d)) * 0.65;
     r = lerp(r, DRY.r, dry);
     g = lerp(g, DRY.g, dry);
     b = lerp(b, DRY.b, dry);
     if (zn) {
-      const ub = zn.urban * (1 - smoothstep(11, 90, d)) * 0.85;
+      const ub = zn.urban * (1 - smoothstep(14, 93, d)) * 0.85;
       r = lerp(r, PAVE.r, ub); g = lerp(g, PAVE.g, ub); b = lerp(b, PAVE.b, ub);
-      const ib = zn.industrial * (1 - smoothstep(14, 100, d)) * 0.8;
+      const ib = zn.industrial * (1 - smoothstep(17, 103, d)) * 0.8;
       r = lerp(r, INDUS.r, ib); g = lerp(g, INDUS.g, ib); b = lerp(b, INDUS.b, ib);
     }
     const mt = zn ? zn.mountain : 0;

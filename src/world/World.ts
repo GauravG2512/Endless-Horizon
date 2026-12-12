@@ -10,31 +10,37 @@ import { hasFence } from './Fence';
 
 function makeRoadTexture(maxAniso: number): THREE.CanvasTexture {
   const c = document.createElement('canvas');
-  c.width = 128;
+  c.width = 256;
   c.height = 256;
   const g = c.getContext('2d')!;
   g.fillStyle = '#585b60';
-  g.fillRect(0, 0, 128, 256);
+  g.fillRect(0, 0, 256, 256);
   g.fillStyle = '#686a6e';
-  g.fillRect(0, 0, 18, 256);
-  g.fillRect(110, 0, 18, 256);
-  for (let i = 0; i < 2600; i++) {
-    const x = Math.random() * 128;
+  g.fillRect(0, 0, 24, 256);
+  g.fillRect(232, 0, 24, 256);
+  for (let i = 0; i < 5200; i++) {
+    const x = Math.random() * 256;
     const y = Math.random() * 256;
     const v = 40 + Math.floor(Math.random() * 34);
     g.fillStyle = 'rgba(' + v + ',' + v + ',' + (v + 2) + ',0.35)';
     g.fillRect(x, y, 1.5, 1.5);
   }
+  // solid white edge lines
   g.fillStyle = '#d9d9d2';
-  g.fillRect(19, 0, 2.5, 256);
-  g.fillRect(106.5, 0, 2.5, 256);
-  g.fillStyle = '#e4d6a0';
-  g.fillRect(62.5, 0, 3, 64);
+  g.fillRect(21.5, 0, 2.6, 256);
+  g.fillRect(231.9, 0, 2.6, 256);
+  // dashed lane dividers (3 m dash / 9 m gap)
+  g.fillRect(74.7, 0, 2.6, 64);
+  g.fillRect(178.7, 0, 2.6, 64);
+  // double yellow centre line
+  g.fillStyle = '#e4c860';
+  g.fillRect(122.6, 0, 2.6, 256);
+  g.fillRect(130.8, 0, 2.6, 256);
   const tex = new THREE.CanvasTexture(c);
   tex.wrapS = THREE.ClampToEdgeWrapping;
   tex.wrapT = THREE.RepeatWrapping;
   tex.colorSpace = THREE.SRGBColorSpace;
-  tex.anisotropy = Math.min(4, maxAniso);
+  tex.anisotropy = Math.min(8, maxAniso);
   return tex;
 }
 

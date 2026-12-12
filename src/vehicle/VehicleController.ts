@@ -15,7 +15,9 @@ export interface RawInput {
 }
 
 /** Right-hand-traffic lane centre (u is positive to the LEFT of travel). */
-export const LANE_U = 2.0;
+export const LANE_U = 1.75;
+/** outer lane centre */
+export const LANE_OUT = 5.25;
 
 /** Glues raw input -> smoothed controls -> physics -> visual model. Hosts an attract-mode autopilot. */
 export class VehicleController {

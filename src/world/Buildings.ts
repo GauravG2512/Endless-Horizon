@@ -22,6 +22,14 @@ const WHITE = C(0xe8e8e8);
 const POLE = C(0x6b7076);
 const WARM = C(0xffd9a0);
 
+const SHIFT = 3.0;
+function su(u: number): number {
+  return Math.abs(u) > 1.5 ? u + Math.sign(u) * SHIFT : u;
+}
+function pt(ch: Chunk, sl: number, u: number): void {
+  ch.pointAt(sl, su(u), P);
+}
+
 function pick<T>(a: T[], r: () => number): T {
   return a[Math.floor(r() * a.length) % a.length];
 }
@@ -56,15 +64,15 @@ function roadY(ch: Chunk, sl: number): number {
 /** Box placed in road-local coordinates (sl along the chunk, lateral u, ground-relative base). */
 function box(ch: Chunk, sl: number, u: number, ground: number, yUp: number, along: number, lat: number, h: number,
              col: THREE.Color, win = 0, tint = 1): void {
-  ch.pointAt(sl, u, P);
+  pt(ch, sl, u);
   ch.veg.pushBox(P.x, ground + yUp, P.z, Math.atan2(P.tx, P.tz), lat, h, along, col.r * tint, col.g * tint, col.b * tint, win);
 }
 function cyl(ch: Chunk, sl: number, u: number, ground: number, diam: number, h: number, col: THREE.Color): void {
-  ch.pointAt(sl, u, P);
+  pt(ch, sl, u);
   ch.veg.push(VT.CYL, P.x, ground - 0.5, P.z, 0, diam, h + 0.5, diam, col.r, col.g, col.b);
 }
 function roof(ch: Chunk, sl: number, u: number, base: number, along: number, lat: number, h: number, col: THREE.Color): void {
-  ch.pointAt(sl, u, P);
+  pt(ch, sl, u);
   ch.veg.push(VT.ROOF, P.x, base, P.z, Math.atan2(P.tx, P.tz), lat, h, along, col.r, col.g, col.b);
 }
 
@@ -84,7 +92,7 @@ export function populateBuildings(ch: Chunk, index: number, feat: Features, seed
       const sl = s - s0 + 4;
       if (sl > L) break;
       const ry = roadY(ch, sl);
-      box(ch, sl, 0, ry, -0.95, 8.2, 15.8, 0.95, CONCRETE, 0);
+      box(ch, sl, 0, ry, -0.95, 8.2, 21.6, 0.95, CONCRETE, 0);
       if (Math.round((s + 4) / 8) % 3 === 0) {
         for (const su of [-4, 4]) box(ch, sl, su, level - 4, 0, 2.4, 1.8, ry - 0.95 - (level - 4), CONCRETE, 0, 0.9);
       }
@@ -108,18 +116,18 @@ export function populateBuildings(ch: Chunk, index: number, feat: Features, seed
         const g = ch.heightAt(slc, u);
         box(ch, slc, u, g, -0.3, 0.2, 0.2, 8.6, POLE);
         box(ch, slc, u - side * 1.1, g, 8.1, 0.16, 2.4, 0.16, POLE);
-        ch.pointAt(slc, u - side * 2.1, P);
+        pt(ch, slc, u - side * 2.1);
         v.addLight(P.x, g + 8.0, P.z, WARM.r, WARM.g, WARM.b);
       }
     }
     if (ur > 0.55 && hash32(seed + 12, lotIdx) % 9 === 0 && !onBridge) {
-      for (let i = -3; i <= 3; i++) box(ch, slc + i * 1.15, 0, rry, 0.04, 0.55, 8.4, 0.03, WHITE);
+      for (let i = -3; i <= 3; i++) box(ch, slc + i * 1.15, 0, rry, 0.04, 0.55, 17, 0.03, WHITE);
       for (const side of [-1, 1]) {
         const u = side * 7.5;
         const g = ch.heightAt(slc + 3.5, u);
         box(ch, slc + 3.5, u, g, -0.3, 0.2, 0.2, 5.8, POLE);
         box(ch, slc + 3.5, u, g, 4.6, 0.45, 0.45, 1.2, C(0x1a1b1e));
-        ch.pointAt(slc + 3.5, u - side * 0.35, P);
+        pt(ch, slc + 3.5, u - side * 0.35);
         const green = hash32(seed + 13, lotIdx + side) % 3 !== 0;
         v.addLight(P.x, g + 5.5, P.z, green ? 0.2 : 1, green ? 1 : 0.15, green ? 0.3 : 0.1);
       }
@@ -307,9 +315,9 @@ function gasStation(ch: Chunk, sl: number, side: number, rng: () => number, onBr
   box(ch, sl, shop, g, 4.1, 12.4, 6.4, 0.5, C(0xd8412f), 0);
   box(ch, sl + 10, uc - side * 8, g, -0.4, 0.3, 0.3, 8, POLE);
   box(ch, sl + 10, uc - side * 8, g, 6.6, 0.4, 2.0, 1.6, C(0xd8412f), 0);
-  ch.pointAt(sl + 10, uc - side * 8.6, P);
+  pt(ch, sl + 10, uc - side * 8.6);
   ch.veg.addLight(P.x, g + 7.4, P.z, 1, 0.25, 0.2);
-  ch.pointAt(sl, near, P);
+  pt(ch, sl, near);
   ch.veg.addLight(P.x, g + 4.9, P.z, 1, 0.97, 0.85);
 }
 

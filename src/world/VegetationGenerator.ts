@@ -187,7 +187,7 @@ export class VegetationGenerator {
     for (let a = 0; a < nTree; a++) {
       const sl = rng() * L;
       const side = rng() < 0.5 ? -1 : 1;
-      const u = side * (7.4 + Math.pow(rng(), 1.6) * (maxU - 7.4));
+      const u = side * (10.4 + Math.pow(rng(), 1.6) * (maxU - 10.4));
       const urb = zf(sl, 'urban');
       const tf = (0.3 + 1.0 * zf(sl, 'forest')) * (1 - 0.93 * urb);
       if (tf < 0.03) continue;
@@ -211,7 +211,7 @@ export class VegetationGenerator {
     for (let a = 0; a < nBush; a++) {
       const sl = rng() * L;
       const side = rng() < 0.5 ? -1 : 1;
-      const u = side * (6.6 + Math.pow(rng(), 1.4) * 50);
+      const u = side * (9.6 + Math.pow(rng(), 1.4) * 50);
       const urb = zf(sl, 'urban');
       if (rng() < urb * 0.85) continue;
       ch.pointAt(sl, u, P);
@@ -229,7 +229,7 @@ export class VegetationGenerator {
     for (let a = 0; a < nRock; a++) {
       const sl = rng() * L;
       const side = rng() < 0.5 ? -1 : 1;
-      const u = side * (6.4 + Math.pow(rng(), 1.3) * 110);
+      const u = side * (9.4 + Math.pow(rng(), 1.3) * 110);
       if (rng() < zf(sl, 'urban') * 0.9) continue;
       ch.pointAt(sl, u, P);
       if (this.wet(ch, sl, u) > -0.8) continue;
@@ -257,7 +257,7 @@ export class VegetationGenerator {
     if (rng() < 0.35 && zf(L / 2, 'urban') < 0.6) {
       const side = rng() < 0.5 ? -1 : 1;
       const sl = 10 + rng() * (L - 20);
-      const u = side * 7.6;
+      const u = side * 10.6;
       ch.pointAt(sl, u, P);
       const yaw = Math.atan2(P.tx, P.tz) + (side > 0 ? -Math.PI / 2 : Math.PI / 2);
       v.push(VT.SIGN, P.x, ch.heightAt(sl, u), P.z, yaw, 1, 1, 1, 1, 1, 1);
@@ -280,7 +280,7 @@ export class VegetationGenerator {
     for (let a = 0; a < n; a++) {
       const sl = rng() * L;
       const side = rng() < 0.5 ? -1 : 1;
-      const u = side * (6 + Math.pow(rng(), 1.5) * 55);
+      const u = side * (9 + Math.pow(rng(), 1.5) * 55);
       if (rng() > keep) continue;
       ch.pointAt(sl, u, P);
       const forest = this.terrain.forestMask(P.x, P.z);

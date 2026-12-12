@@ -2,8 +2,8 @@ import { vnoise1 } from '../utils/noise';
 import { clamp, smoothstep } from '../utils/math';
 import { hash32 } from '../utils/rng';
 
-export const ROAD_HALF_WIDTH = 4.0;
-export const ROAD_EDGE = 5.6;
+export const ROAD_HALF_WIDTH = 7.0;
+export const ROAD_EDGE = 8.6;
 
 export interface RoadPoint {
   s: number;
