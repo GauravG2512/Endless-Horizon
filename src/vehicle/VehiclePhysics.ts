@@ -230,53 +230,51 @@ export class VehiclePhysics {
     const aF = (drive - resist - eb) / M - G * slopeP;
     const bF = brakeCmd * c.brake + (hand ? 3600 * (M / 1250) : 0);
 
-    // --- steering
-    const dMax = c.steerMax / (1 + Math.pow(spd / c.steerFall, 1.7)) + 0.045;
+    // --- steering (speed sensitive, Forza-style assists)
+    const dMax = c.steerMax / (1 + Math.pow(spd / c.steerFall, 1.45)) + 0.05;
     const delta = inp.steer * dMax;
     this.steerAngle = delta;
 
     // --- handbrake: drop rear grip fast, restore smoothly
-    const rgTarget = hand && spd > 2.5 ? 0.27 : 1;
-    this.rearGrip += (rgTarget - this.rearGrip) * (1 - Math.exp(-(rgTarget < this.rearGrip ? 16 : 2.6) * dt));
+    const rgTarget = hand && spd > 2.5 ? 0.42 : 1;
+    this.rearGrip += (rgTarget - this.rearGrip) * (1 - Math.exp(-(rgTarget < this.rearGrip ? 18 : 3.2) * dt));
+    const rg = this.rearGrip;
 
-    // --- dynamic bicycle tyre model
-    const a = WB * (1 - c.frontWeight);
-    const b = WB - a;
-    const Iz = M * (a * b + 0.25);
-    const dir = vL0 >= 0 ? 1 : -1;
-    const vls = Math.max(spd, 1.5);
-    const alphaF = Math.atan2(vT0 + a * w0, vls) - dir * delta;
-    const alphaR = Math.atan2(vT0 - b * w0, vls);
-    const muF = mu * c.gripFront;
-    const muR = mu * c.gripRear * this.rearGrip;
-    const fracF = clamp((bF * 0.62) / (muF * FzF), 0, 0.92);
-    const fracR = clamp(Math.abs(drive) / (muR * FzR + 1), 0, 0.92);
-    const lowF = smoothstep(0.4, 4, spd);
-    const AS = 0.11;
-    const FyF = -muF * FzF * Math.sqrt(1 - fracF * fracF) * Math.tanh(alphaF / AS) * lowF;
-    const FyR = -muR * FzR * Math.sqrt(1 - fracR * fracR) * Math.tanh(alphaR / AS) * lowF;
-    const cd = Math.cos(delta);
-    const aTire = (FyF * cd + FyR) / M;
-    const yawAcc = (a * FyF * cd - b * FyR) / Iz;
+    // --- arcade tyre model: grip pulls lateral velocity to zero, limited by the friction circle
+    const muD = mu * (1 + c.downforce * spd * spd);
+    const pwr = clamp(Math.abs(drive) / (maxTrac + 1) - 0.8, 0, 0.2) * 5; // power-oversteer amount 0..1
+    let gripRate = (onRoad ? 12 : 5) * (1 - 0.3 * wet) * (0.3 + 0.7 * rg) * (1 - 0.4 * pwr);
+    // regain grip when the slide angle gets large, so drifts stay catchable
+    gripRate *= 1 + 3.5 * smoothstep(0.3, 0.65, Math.abs(vT0) / (spd + 2));
+    const aMaxFull = muD * G * 1.15;
+    const frac = clamp(Math.abs(aF + (bF / M) * Math.sign(vL0)) / aMaxFull, 0, 0.85);
+    const aMax = aMaxFull * Math.sqrt(1 - frac * frac) * (0.4 + 0.6 * rg) * (1 - 0.2 * pwr);
+    const aTire = clamp(-gripRate * vT0, -aMax, aMax);
+    const slopeLat = (G * (hRt - hL)) / TRK;
 
-    // --- integrate
-    let vL = vL0 + (aF - (FyF * Math.sin(delta)) / M) * dt + w0 * vT0 * dt;
+    // --- integrate longitudinal / lateral velocity (rotating frame)
+    let vL = vL0 + aF * dt + w0 * vT0 * dt;
     const db = Math.min(Math.abs(vL), (bF / M) * dt);
     vL -= Math.sign(vL) * db;
     if (driveDir === 0 && brakeCmd === 0 && Math.abs(vL) < 0.25 && Math.abs(G * slopeP) < 2.0) vL *= 0.9;
     const aLongEff = (vL - vL0 - w0 * vT0 * dt) / dt;
-    const slopeLat = (G * (hRt - hL)) / TRK;
     let vT = vT0 + (aTire + slopeLat - w0 * vL0) * dt;
-    let w = w0 + (yawAcc - w0 * 0.35) * dt;
-    // blend toward kinematic steering at very low speed (avoids tyre-model singularities)
-    const hs = smoothstep(1.5, 7, spd);
-    if (hs < 1) {
-      const wK = (vL * Math.tan(delta)) / WB;
-      w = wK + (w - wK) * hs;
-      vT *= Math.exp(-7 * (1 - hs) * dt);
-    }
-    const scrub = Math.min(Math.abs(vL), 0.3 * Math.abs(vT) * dt);
+    const scrub = Math.min(Math.abs(vL), 0.25 * Math.abs(vT) * dt);
     vL -= Math.sign(vL) * scrub;
+
+    // --- yaw: grip-limited turn rate (understeer when exceeded) + assists
+    const sp = Math.abs(vL);
+    const wRaw = (vL * Math.tan(delta)) / WB;
+    const wCap = (1.2 * muD * G * (onRoad ? 1 : 0.75) * (0.5 + 0.5 * rg)) / Math.max(sp, 4);
+    let wT = clamp(wRaw, -wCap, wCap);
+    if (!hand) wT += clamp((vT * 0.9) / (sp + 5), -0.5, 0.5); // stability assist: nose follows travel direction
+    if (hand) {
+      const hk = smoothstep(2.5, 9, sp);
+      wT = clamp(wRaw * 1.3, -0.95, 0.95) * hk + wT * (1 - hk);
+      wT += clamp((vT * 0.5) / (sp + 5), -0.35, 0.35);
+    }
+    const resp = hand ? 7 : 11;
+    const w = w0 + (wT - w0) * (1 - Math.exp(-resp * dt));
     this.yawRate = w;
     this.yaw += w * dt;
     this.vLong = vL;
@@ -298,13 +296,13 @@ export class VehiclePhysics {
       const wvz = fz * this.vLong + lz * this.vLat;
       const vOut = wvx * nx + wvz * nz;
       if (vOut > 0) {
-        const nvx = wvx - nx * vOut * 1.25;
-        const nvz = wvz - nz * vOut * 1.25;
-        this.vLong = (nvx * fx + nvz * fz) * 0.94;
+        const nvx = wvx - nx * vOut * 1.05;
+        const nvz = wvz - nz * vOut * 1.05;
+        this.vLong = (nvx * fx + nvz * fz) * 0.97;
         this.vLat = nvx * lx + nvz * lz;
         const roadYaw = Math.atan2(cTx, cTz);
         const dyaw = roadYaw - this.yaw;
-        this.yaw += Math.atan2(Math.sin(dyaw), Math.cos(dyaw)) * 0.2;
+        this.yaw += Math.atan2(Math.sin(dyaw), Math.cos(dyaw)) * 0.35;
         this.yawRate *= 0.3;
         this.impact = Math.max(this.impact, clamp(vOut / 8, 0, 1));
       }
@@ -342,11 +340,11 @@ export class VehiclePhysics {
     }
 
     // --- skid intensity from real tyre slip (not just the handbrake)
-    let sf = clamp((Math.abs(alphaF) - 0.1) / 0.1, 0, 1);
-    let sr = clamp((Math.abs(alphaR) - 0.1) / 0.1, 0, 1);
+    let sf = clamp((Math.abs(wRaw) / (wCap + 1e-3) - 1.1) / 0.8, 0, 1) * (sp > 6 ? 1 : 0);
+    let sr = clamp((Math.abs(vT) - 1.3) / 3.2, 0, 1) * (sp > 3 ? 1 : 0);
     if (brakeCmd > 0.85 && spd > 14) sf = Math.max(sf, clamp((spd - 14) / 25, 0, 0.6) * brakeCmd);
     if (hand && spd > 4) sr = Math.max(sr, clamp(spd / 10, 0, 1) * 0.95);
-    if (wheelspin && spd < 18 && driveDir > 0) sr = Math.max(sr, 0.65);
+    if (wheelspin && spd < 9 && driveDir > 0) sr = Math.max(sr, 0.55 * (1 - spd / 9));
     const k = onRoad ? 1 : 0.35;
     if (spd < 2.5) {
       sf = 0;

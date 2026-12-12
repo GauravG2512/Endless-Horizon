@@ -80,7 +80,7 @@ export class VehicleController {
       nos = false;
     }
     const sf = clamp(p.speed / 40, 0, 1);
-    const sRate = (Math.abs(tSteer) > Math.abs(this.steerS) ? 4.5 : 7) * (1 - 0.45 * sf);
+    const sRate = (Math.abs(tSteer) > Math.abs(this.steerS) ? 5.5 : 9) * (1 - 0.4 * sf);
     this.steerS = approach(this.steerS, tSteer, sRate * dt * (Math.sign(tSteer) !== Math.sign(this.steerS) && tSteer !== 0 ? 1.6 : 1));
     this.thrS = approach(this.thrS, tThr, (tThr > this.thrS ? 3.5 : 6) * dt);
     this.brkS = approach(this.brkS, tBrk, 8 * dt);
