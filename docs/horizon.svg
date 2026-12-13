@@ -1,0 +1,30 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 44" width="100%" role="img" aria-label="Endless Horizons telemetry divider">
+  <rect width="1200" height="44" rx="6" fill="#0b0f18" />
+  <rect x="1" y="1" width="1198" height="42" rx="5" fill="none" stroke="#1e2738" stroke-width="1" />
+
+  <!-- Left Amber Blinker Pulse -->
+  <polygon points="34,22 44,16 44,28" fill="#ff9f1c" opacity="0.2">
+    <animate attributeName="opacity" values="0.18;0.95;0.95;0.18;0.18" keyTimes="0;0.12;0.48;0.55;1" dur="1.6s" repeatCount="indefinite" />
+  </polygon>
+
+  <!-- Left Moving Dashed Line -->
+  <line x1="68" y1="22" x2="510" y2="22" stroke="#33415c" stroke-width="2" stroke-dasharray="16 14">
+    <animate attributeName="stroke-dashoffset" from="30" to="0" dur="0.9s" repeatCount="indefinite" />
+  </line>
+
+  <!-- Center Horizon & NOS Bar -->
+  <rect x="532" y="19" width="136" height="6" rx="3" fill="#172033" />
+  <rect x="532" y="19" width="96" height="6" rx="3" fill="#56b4ff">
+    <animate attributeName="width" values="54;124;78;132;54" dur="5.2s" repeatCount="indefinite" />
+  </rect>
+
+  <!-- Right Moving Dashed Line -->
+  <line x1="690" y1="22" x2="1132" y2="22" stroke="#33415c" stroke-width="2" stroke-dasharray="16 14">
+    <animate attributeName="stroke-dashoffset" from="0" to="30" dur="0.9s" repeatCount="indefinite" />
+  </line>
+
+  <!-- Right Amber Blinker Pulse -->
+  <polygon points="1166,22 1156,16 1156,28" fill="#ff9f1c" opacity="0.2">
+    <animate attributeName="opacity" values="0.18;0.95;0.95;0.18;0.18" keyTimes="0;0.12;0.48;0.55;1" dur="1.6s" repeatCount="indefinite" />
+  </polygon>
+</svg>

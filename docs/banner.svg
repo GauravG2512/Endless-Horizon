@@ -1,0 +1,130 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 340" width="100%" role="img" aria-label="Endless Horizons animated banner">
+  <defs>
+    <linearGradient id="skyGrad" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#050814" />
+      <stop offset="38%" stop-color="#111d3e" />
+      <stop offset="62%" stop-color="#354874" />
+      <stop offset="68%" stop-color="#df8649" />
+      <stop offset="70%" stop-color="#141822" />
+      <stop offset="100%" stop-color="#090b10" />
+    </linearGradient>
+
+    <radialGradient id="sunGlow" cx="50%" cy="67%" r="42%">
+      <stop offset="0%" stop-color="#ffb168" stop-opacity="0.55" />
+      <stop offset="45%" stop-color="#e46e38" stop-opacity="0.18" />
+      <stop offset="100%" stop-color="#111d3e" stop-opacity="0" />
+    </radialGradient>
+
+    <linearGradient id="asphaltGrad" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#1b202c" />
+      <stop offset="35%" stop-color="#141821" />
+      <stop offset="100%" stop-color="#0b0d13" />
+    </linearGradient>
+
+    <linearGradient id="sweepGrad" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0%" stop-color="#f6b872" stop-opacity="0" />
+      <stop offset="50%" stop-color="#f6b872" stop-opacity="0.9" />
+      <stop offset="100%" stop-color="#f6b872" stop-opacity="0" />
+    </linearGradient>
+
+    <radialGradient id="tailGlow" cx="50%" cy="50%" r="50%">
+      <stop offset="0%" stop-color="#ff2e2e" stop-opacity="0.85" />
+      <stop offset="55%" stop-color="#ff1a1a" stop-opacity="0.22" />
+      <stop offset="100%" stop-color="#ff0000" stop-opacity="0" />
+    </radialGradient>
+
+    <radialGradient id="headBeam" cx="50%" cy="100%" r="70%">
+      <stop offset="0%" stop-color="#fff3d1" stop-opacity="0.42" />
+      <stop offset="100%" stop-color="#fff3d1" stop-opacity="0" />
+    </radialGradient>
+  </defs>
+
+  <!-- Sky & Horizon Backdrop -->
+  <rect width="1200" height="340" fill="url(#skyGrad)" />
+  <rect width="1200" height="235" fill="url(#sunGlow)" />
+
+  <!-- Twinkling Stars -->
+  <g fill="#e8f0ff">
+    <circle cx="115" cy="42" r="1.4" opacity="0.8">
+      <animate attributeName="opacity" values="0.25;0.95;0.25" dur="3.6s" repeatCount="indefinite" />
+    </circle>
+    <circle cx="240" cy="68" r="1.1" opacity="0.6">
+      <animate attributeName="opacity" values="0.8;0.2;0.8" dur="4.4s" repeatCount="indefinite" />
+    </circle>
+    <circle cx="330" cy="34" r="1.6" opacity="0.9">
+      <animate attributeName="opacity" values="0.3;1;0.3" dur="2.9s" repeatCount="indefinite" />
+    </circle>
+    <circle cx="465" cy="52" r="1.2" opacity="0.7">
+      <animate attributeName="opacity" values="0.75;0.15;0.75" dur="4.1s" repeatCount="indefinite" />
+    </circle>
+    <circle cx="745" cy="46" r="1.3" opacity="0.8">
+      <animate attributeName="opacity" values="0.2;0.9;0.2" dur="3.3s" repeatCount="indefinite" />
+    </circle>
+    <circle cx="870" cy="30" r="1.5" opacity="0.85">
+      <animate attributeName="opacity" values="0.9;0.25;0.9" dur="3.9s" repeatCount="indefinite" />
+    </circle>
+    <circle cx="980" cy="64" r="1.2" opacity="0.65">
+      <animate attributeName="opacity" values="0.3;0.85;0.3" dur="4.7s" repeatCount="indefinite" />
+    </circle>
+    <circle cx="1095" cy="44" r="1.4" opacity="0.8">
+      <animate attributeName="opacity" values="0.85;0.2;0.85" dur="3.1s" repeatCount="indefinite" />
+    </circle>
+  </g>
+
+  <!-- Low-Poly Mountain Ridge -->
+  <polygon points="0,228 95,186 195,212 310,174 430,208 535,192 600,226 675,188 790,210 910,172 1035,204 1130,182 1200,216 1200,232 0,232" fill="#131c33" opacity="0.85" />
+  <polygon points="0,232 140,204 260,222 390,196 510,220 600,228 715,202 845,221 970,194 1100,218 1200,206 1200,234 0,234" fill="#0c1222" />
+
+  <!-- Horizon Glow Line -->
+  <line x1="0" y1="232" x2="1200" y2="232" stroke="#f6b872" stroke-width="1.5" opacity="0.7" />
+
+  <!-- Perspective Highway Surface -->
+  <polygon points="574,232 626,232 1040,340 160,340" fill="url(#asphaltGrad)" />
+
+  <!-- Solid White Shoulder Lines -->
+  <line x1="576" y1="232" x2="185" y2="340" stroke="#d9dde6" stroke-width="2.2" opacity="0.78" />
+  <line x1="624" y1="232" x2="1015" y2="340" stroke="#d9dde6" stroke-width="2.2" opacity="0.78" />
+
+  <!-- Double Yellow Centerline -->
+  <line x1="598.8" y1="232" x2="594" y2="340" stroke="#e4c860" stroke-width="1.8" opacity="0.9" />
+  <line x1="601.2" y1="232" x2="606" y2="340" stroke="#e4c860" stroke-width="1.8" opacity="0.9" />
+
+  <!-- Animated Perspective Lane Dashes -->
+  <line x1="587" y1="232" x2="392" y2="340" stroke="#e8ecf5" stroke-width="2" stroke-dasharray="14 22" opacity="0.75">
+    <animate attributeName="stroke-dashoffset" from="36" to="0" dur="0.65s" repeatCount="indefinite" />
+  </line>
+  <line x1="613" y1="232" x2="808" y2="340" stroke="#e8ecf5" stroke-width="2" stroke-dasharray="14 22" opacity="0.75">
+    <animate attributeName="stroke-dashoffset" from="36" to="0" dur="0.65s" repeatCount="indefinite" />
+  </line>
+
+  <!-- Subtle Distant Traffic & Player Car Silhouette on Right Lane -->
+  <g>
+    <animateTransform attributeName="transform" type="translate" values="0,0; 0,-1.5; 0,0" dur="1.8s" repeatCount="indefinite" />
+    <!-- Forward Headlight Cone -->
+    <polygon points="642,272 678,272 652,240 626,240" fill="url(#headBeam)" />
+    <!-- Ground Shadow -->
+    <ellipse cx="660" cy="285" rx="34" ry="6" fill="#030407" opacity="0.85" />
+    <!-- Low-Poly Coupe Rear Silhouette -->
+    <polygon points="634,282 686,282 682,270 672,261 648,261 638,270" fill="#182032" stroke="#314163" stroke-width="1" />
+    <polygon points="645,270 675,270 670,263 650,263" fill="#0b101b" />
+    <!-- Tail Light Glow -->
+    <ellipse cx="642" cy="276" rx="14" ry="7" fill="url(#tailGlow)" />
+    <ellipse cx="678" cy="276" rx="14" ry="7" fill="url(#tailGlow)" />
+    <rect x="637" y="274.5" width="10" height="3" rx="1" fill="#ff3b3b" />
+    <rect x="673" y="274.5" width="10" height="3" rx="1" fill="#ff3b3b" />
+  </g>
+
+  <!-- Title Typography -->
+  <text x="600" y="114" text-anchor="middle" fill="#f4f7fc" font-family="'Segoe UI', -apple-system, BlinkMacSystemFont, Roboto, Helvetica, Arial, sans-serif" font-size="42" font-weight="300" letter-spacing="14">
+    ENDLESS HORIZONS
+  </text>
+
+  <text x="600" y="144" text-anchor="middle" fill="#f6b872" font-family="'Segoe UI', -apple-system, BlinkMacSystemFont, Roboto, Helvetica, Arial, sans-serif" font-size="13" font-weight="500" letter-spacing="6">
+    A QUIET ROAD, FOREVER
+  </text>
+
+  <!-- Animated Light Sweep Under Title -->
+  <rect x="360" y="160" width="480" height="1.5" fill="url(#sweepGrad)">
+    <animate attributeName="opacity" values="0.35;0.95;0.35" dur="3.4s" repeatCount="indefinite" />
+  </rect>
+</svg>
