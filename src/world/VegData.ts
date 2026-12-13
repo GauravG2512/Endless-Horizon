@@ -4,6 +4,7 @@ export const VT = { PINE: 0, TREE: 1, BUSH: 2, ROCK: 3, GRASS: 4, POST: 5, RAIL:
 export const VEG_TYPE_COUNT = 11;
 export const VEG_CAPS: number[] = [420, 220, 140, 60, 520, 56, 110, 4, 380, 140, 40];
 export const MAX_LIGHTS = 48;
+export const MAX_LIGHT_POOLS = 32;
 
 const _e = new THREE.Euler();
 const _q = new THREE.Quaternion();
@@ -21,6 +22,9 @@ export class VegData {
   /** street / signal lights: x,y,z,r,g,b */
   lights = new Float32Array(MAX_LIGHTS * 6);
   lightCount = 0;
+  /** ground light-pool decal matrices under streetlamps */
+  poolMat = new Float32Array(MAX_LIGHT_POOLS * 16);
+  poolCount = 0;
   /** water depth grid (waterLevel - terrainY, clamped); -9 where no water */
   wd: Float32Array = new Float32Array(0);
 
@@ -35,6 +39,7 @@ export class VegData {
   clear(): void {
     for (let i = 0; i < VEG_TYPE_COUNT; i++) this.count[i] = 0;
     this.lightCount = 0;
+    this.poolCount = 0;
   }
 
   push(type: number, x: number, y: number, z: number, yaw: number, sx: number, sy: number, sz: number,
@@ -68,5 +73,16 @@ export class VegData {
     const l = this.lights;
     l[o] = x; l[o + 1] = y; l[o + 2] = z; l[o + 3] = r; l[o + 4] = g; l[o + 5] = b;
     this.lightCount++;
+  }
+
+  addLightPool(x: number, y: number, z: number, yaw: number, pitch: number, width: number, length: number): void {
+    if (this.poolCount >= MAX_LIGHT_POOLS) return;
+    _e.set(pitch, yaw, 0, 'YXZ');
+    _q.setFromEuler(_e);
+    _p.set(x, y, z);
+    _s.set(width, 1, length);
+    _m.compose(_p, _q, _s);
+    _m.toArray(this.poolMat, this.poolCount * 16);
+    this.poolCount++;
   }
 }

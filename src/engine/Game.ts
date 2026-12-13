@@ -9,7 +9,7 @@ import { TimeOfDay } from '../environment/TimeOfDay';
 import { WeatherManager } from '../environment/WeatherManager';
 import { Atmosphere } from '../environment/Atmosphere';
 import { Aircraft } from '../environment/Aircraft';
-import { LightingManager } from '../environment/LightingManager';
+import { LampSample, LightingManager } from '../environment/LightingManager';
 import { AudioManager } from '../audio/AudioManager';
 import { Traffic, TrafficMode } from '../traffic/Traffic';
 import { UI } from '../ui/UI';
@@ -52,6 +52,7 @@ export class Game {
   private time = 0;
   private vel = new THREE.Vector3();
   private lightTarget = new THREE.Vector3();
+  private nearestLamps: LampSample[] = [];
   private rp: RoadPoint = makeRoadPoint();
   private previews: Record<VehicleKind, string> | null = null;
 
@@ -74,6 +75,7 @@ export class Game {
     this.aircraft = new Aircraft(this.scene, preset.maxAircraft);
     this.lighting = new LightingManager(this.scene, this.car.model.body);
     this.lighting.setShadowQuality(this.settings.shadows);
+    this.syncLampPool(preset.dynamicLampLights);
     this.traffic = new Traffic(this.scene, this.world.road);
     this.skid = new SkidMarks(this.scene);
     this.car.onModelChange = (m) => this.lighting.attachTo(m.body);
@@ -95,12 +97,28 @@ export class Game {
     this.input.onPause = () => this.onEscape();
     this.input.onCamera = () => this.cam.cycle();
     this.input.onReset = () => this.resetCar();
+    this.input.onBlinkLeft = () => { if (this.state === 'playing') this.car.toggleLeftBlinker(); };
+    this.input.onBlinkRight = () => { if (this.state === 'playing') this.car.toggleRightBlinker(); };
+    this.input.onHazard = () => { if (this.state === 'playing') this.car.toggleHazard(); };
+    this.canvas.tabIndex = 0;
+    this.canvas.addEventListener('pointerdown', () => {
+      if (this.state === 'playing') this.focusGame();
+    });
     window.addEventListener('resize', () => this.resize());
     document.addEventListener('visibilitychange', () => {
       if (document.hidden && this.state === 'playing') this.pauseGame();
     });
     this.resize();
     this.showMenu();
+  }
+
+  private focusGame(): void {
+    const active = document.activeElement as HTMLElement | null;
+    if (active && active !== this.canvas && typeof active.blur === 'function') {
+      active.blur();
+    }
+    window.focus();
+    this.canvas.focus({ preventScroll: true });
   }
 
   start(): void {
@@ -129,13 +147,14 @@ export class Game {
     this.audio.setEngine(VEHICLES[kind].engine);
     this.car.reset(this.car.physics.s);
     this.skid.clear();
-    this.traffic.setMode(mode, this.car.physics.s);
+    this.traffic.setMode(mode, this.car.physics.s, this.settings.trafficDensity);
     this.car.autopilot = false;
     this.cam.cinematic = false;
     this.state = 'playing';
     this.input.enabled = true;
     this.last = performance.now();
     this.ui.hideMenus();
+    this.focusGame();
   }
 
   private pauseGame(): void {
@@ -153,6 +172,7 @@ export class Game {
     this.input.enabled = true;
     this.audio.resume();
     this.ui.hideMenus();
+    this.focusGame();
     this.last = performance.now();
   }
 
@@ -199,6 +219,7 @@ export class Game {
     }
     if (key === 'volume') this.audio.setVolume(s.volume);
     if (key === 'timeSpeed' || key === 'weather' || key === 'weatherIntensity') this.applyTimeWeather();
+    if (key === 'trafficDensity') this.traffic.setDensity(s.trafficDensity, this.car.physics.s);
     if (key === 'fov') this.cam.baseFov = s.fov;
     if (key === 'adaptive') {
       this.adaptScale = 1;
@@ -213,10 +234,21 @@ export class Game {
     const cfg = buildWorldConfig(s.renderDistance, s.vegetation, s.shadows, p);
     this.world.reconfigure(cfg, this.car.physics.s);
     this.lighting.setShadowQuality(s.shadows);
+    this.syncLampPool(p.dynamicLampLights);
     this.atmo.setRenderDistance(s.renderDistance);
     this.aircraft.setMax(p.maxAircraft);
     if (full) this.atmo.configure(p.ringSegments, p.clouds, p.rainDrops, s.renderDistance);
     this.resize();
+  }
+
+  private syncLampPool(count: number): void {
+    this.lighting.setLampPoolSize(count);
+    while (this.nearestLamps.length < count) {
+      this.nearestLamps.push({ x: 0, y: 0, z: 0, distSq: 1e9 });
+    }
+    if (this.nearestLamps.length > count) {
+      this.nearestLamps.length = count;
+    }
   }
 
   private resize(): void {
@@ -273,7 +305,7 @@ export class Game {
       this.weather.update(dt);
       this.world.update(p.s, 1);
       this.world.setWetness(this.weather.wet);
-      this.world.vegetation.setNight(this.tod.state.night);
+      this.world.vegetation.setNight(this.tod.state.night, this.headlightLevel());
       this.updateTraffic(dt);
       this.skid.update(dt, p.wheelX, p.wheelZ, p.wheelH, this.car.skid, 0.13);
     }
@@ -285,15 +317,22 @@ export class Game {
     this.atmo.update(running ? dt : 0, this.tod, this.weather, this.vel, p.bodyY);
     this.aircraft.update(running ? dt : 0, this.camera.position, this.settings.renderDistance, true);
     this.lightTarget.set(p.x, p.bodyY, p.z);
+    const headLvl = this.headlightLevel();
     this.lighting.update(this.tod.state, this.atmo.env, this.lightTarget);
-    this.lighting.setHeadlights(this.headlightLevel());
+    this.lighting.setHeadlights(headLvl);
+    this.world.chunks.nearestLamps(p.x, p.z, sinY, cosY, this.nearestLamps);
+    this.lighting.updateDynamic(this.nearestLamps, this.traffic.nearestLights, headLvl);
     this.car.model.blob.visible = this.settings.shadows === 0;
 
     if (this.state !== 'paused') {
       this.audio.update(dt, {
-        speed: p.speed, rpm: p.rpm, throttle: this.car.throttleValue, slip: p.slip,
+        speed: p.speed, rpm: p.rpm, redline: p.cfg.redline,
+        gear: p.gear, shifts: p.shifts, shiftTimer: p.shiftTimer,
+        throttle: this.car.throttleValue, slip: p.slip,
         onRoad: p.onRoad, rain: this.weather.rain, cloud: this.weather.cloud,
-        night: this.tod.state.night, day: this.tod.state.day, nos: p.nosBoost, impact: p.impact,
+        night: this.tod.state.night, day: this.tod.state.day,
+        nos: p.nosBoost, nosActive: p.nosActive, impact: p.impact,
+        horn: this.input.horn, blinkerLit: this.car.blinkerLit,
       });
     }
 
@@ -313,6 +352,8 @@ export class Game {
         compass: compass + ' ' + Math.round((bearing + 360) % 360) + '°',
         nos: p.nos,
         nosActive: p.nosActive,
+        blinkLeft: this.car.blinkLeftLit,
+        blinkRight: this.car.blinkRightLit,
         stats: 'FPS ' + this.fps.fps.toFixed(0) + '  (' + this.fps.frameMs.toFixed(1) + ' ms)\n' +
           'Draw calls ' + info.calls + '  Tris ' + info.triangles + '\n' +
           'Chunks ' + this.world.chunks.activeCount + '  Scale ' + this.adaptScale.toFixed(2) + '\n' +
@@ -326,16 +367,23 @@ export class Game {
     const p = this.car.physics;
     const cfg = p.cfg;
     const hit = this.traffic.update(dt, {
-      s: p.s, u: p.u, speed: p.vLong, halfLen: cfg.wheelbase * 0.95, halfWidth: cfg.halfWidth,
+      s: p.s, u: p.u, yaw: p.yaw, speed: p.vLong, halfLen: cfg.halfLength, halfWidth: cfg.halfWidth,
     }, this.tod.state.night);
     if (hit && this.state === 'playing') {
-      // push the player out along the road and bleed off speed
+      // push the player out along the road Minimum Translation Vector and bleed off speed
       this.world.road.eval(p.s, this.rp);
-      p.x += this.rp.tx * hit.pushS;
-      p.z += this.rp.tz * hit.pushS;
-      p.vLong *= 0.55;
-      p.vLat += -hit.side * 2.2;
-      p.impact = Math.max(p.impact, clamp(Math.abs(hit.closing) / 12, 0.4, 1));
+      const nx = -this.rp.tz, nz = this.rp.tx;
+      p.x += this.rp.tx * hit.pushS + nx * hit.pushU;
+      p.z += this.rp.tz * hit.pushS + nz * hit.pushU;
+        if (hit.lateral) {
+          p.vLong *= 0.88;
+          p.vLat = p.vLat * 0.35 - hit.side * 1.6;
+          p.yawRate += -hit.side * 0.35;
+        } else {
+        p.vLong *= 0.52;
+        p.vLat += -hit.side * 2.0;
+      }
+      p.impact = Math.max(p.impact, clamp(Math.abs(hit.closing) / 12, 0.35, 1));
     }
   }
 

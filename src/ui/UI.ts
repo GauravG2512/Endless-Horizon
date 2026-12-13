@@ -1,7 +1,7 @@
 import { Settings, WeatherMode } from '../engine/Settings';
 import { PRESETS, QUALITY_ORDER } from '../performance/Presets';
-import { VEHICLES, VEHICLE_ORDER, VehicleKind } from '../vehicle/VehicleConfig';
-import type { TrafficMode } from '../traffic/Traffic';
+import { VEHICLES, VEHICLE_ORDER, VehicleCategory, VehicleKind } from '../vehicle/VehicleConfig';
+import { TRAFFIC_DENSITIES, TrafficMode } from '../traffic/Traffic';
 
 export interface UICallbacks {
   onStart(mode: TrafficMode, vehicle: VehicleKind): void;
@@ -24,6 +24,8 @@ export interface HudData {
   nos: number;
   nosActive: boolean;
   compass: string;
+  blinkLeft: boolean;
+  blinkRight: boolean;
 }
 
 function el<K extends keyof HTMLElementTagNameMap>(tag: K, cls?: string, text?: string): HTMLElementTagNameMap[K] {
@@ -37,6 +39,12 @@ const MODES: { id: TrafficMode; title: string; desc: string; icon: string }[] = 
   { id: 'none', title: 'No Traffic', desc: 'Empty roads. Free, relaxed driving.', icon: '○' },
   { id: 'oneway', title: 'One-Way Traffic', desc: 'AI cars travelling in your direction.', icon: '→' },
   { id: 'twoway', title: 'Two-Way Traffic', desc: 'Cars in both directions, proper lanes.', icon: '⇄' },
+];
+
+const VEH_CATEGORIES: { id: VehicleCategory; label: string }[] = [
+  { id: 'all', label: 'All' },
+  { id: 'street', label: 'Street' },
+  { id: 'jdm', label: 'JDM' },
 ];
 
 export class UI {
@@ -59,10 +67,14 @@ export class UI {
   private nosFill: HTMLElement;
   private nosBox: HTMLElement;
   private compassEl: HTMLElement;
+  private blinkLeftEl: HTMLElement;
+  private blinkRightEl: HTMLElement;
   private refreshers: (() => void)[] = [];
   private mode: TrafficMode = 'none';
   private vehicle: VehicleKind = 'sedan';
+  private vehCategory: VehicleCategory = 'all';
   private vehCards: HTMLElement[] = [];
+  private vehCatBtns: HTMLElement[] = [];
   private previewsReady = false;
   private imgs: HTMLImageElement[] = [];
 
@@ -80,8 +92,12 @@ export class UI {
     pauseBtn.addEventListener('click', () => { pauseBtn.blur(); cb.onPauseClick(); });
     tr.append(this.weatherEl, pauseBtn);
     const sp = el('div', 'speed');
+    const blinkRow = el('div', 'blinkers');
+    this.blinkLeftEl = el('span', 'blink-ind', '◀');
+    this.blinkRightEl = el('span', 'blink-ind', '▶');
+    blinkRow.append(this.blinkLeftEl, this.blinkRightEl);
     this.speedEl = el('div', 'num', '0');
-    sp.append(this.speedEl, el('div', 'unit', 'KM/H'));
+    sp.append(blinkRow, this.speedEl, el('div', 'unit', 'KM/H'));
     this.gearEl = el('div', 'gear', 'N');
     sp.append(this.gearEl);
     this.nosBox = el('div', 'nos');
@@ -92,7 +108,7 @@ export class UI {
     this.nosBox.append(bar);
     sp.append(this.nosBox);
     this.hintsEl = el('div', 'hints');
-    this.hintsEl.innerHTML = '<kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> drive &nbsp; <kbd>Space</kbd> handbrake &nbsp; <kbd>Shift</kbd> NOS<br><kbd>C</kbd> camera &nbsp; <kbd>R</kbd> reset &nbsp; <kbd>Esc</kbd> pause';
+    this.hintsEl.innerHTML = '<kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> drive &nbsp; <kbd>Space</kbd> handbrake &nbsp; <kbd>Shift</kbd> NOS &nbsp; <kbd>H</kbd> horn<br><kbd>J</kbd>/<kbd>L</kbd> blinkers &nbsp; <kbd>K</kbd> hazard &nbsp; <kbd>C</kbd> camera &nbsp; <kbd>R</kbd> reset &nbsp; <kbd>Esc</kbd> pause';
     this.camEl = el('div', 'cam', 'Chase');
     this.statsEl = el('div', 'stats');
     this.hud.append(tl, tr, sp, this.hintsEl, this.camEl, this.statsEl);
@@ -115,34 +131,82 @@ export class UI {
     const mcards: HTMLElement[] = [];
     for (const m of MODES) {
       const card = el('button', 'card');
+      if (m.id === this.mode) card.classList.add('sel');
       card.append(el('div', 'card-icon', m.icon), el('div', 'card-title', m.title), el('div', 'card-desc', m.desc));
       card.addEventListener('click', () => {
         this.mode = m.id;
         mcards.forEach((c) => c.classList.remove('sel'));
         card.classList.add('sel');
         card.blur();
+        syncDensity();
         this.modeScreen.classList.add('hidden');
         this.openVehicles();
       });
       mcards.push(card);
       mrow.append(card);
     }
+
+    // NPC car density selector (applies to One-Way & Two-Way traffic)
+    const densityBox = el('div', 'density-box');
+    const densityHeader = el('div', 'density-header');
+    densityHeader.append(el('span', 'density-title', 'NPC Car Density'));
+    const densityDesc = el('span', 'density-desc', '');
+    densityHeader.append(densityDesc);
+    const pills = el('div', 'density-pills');
+    const pillBtns: HTMLElement[] = [];
+    const syncDensity = () => {
+      const active = TRAFFIC_DENSITIES.find((d) => d.id === this.settings.trafficDensity) ?? TRAFFIC_DENSITIES[1];
+      densityDesc.textContent = active.desc;
+      TRAFFIC_DENSITIES.forEach((d, idx) => {
+        pillBtns[idx].classList.toggle('sel', d.id === this.settings.trafficDensity);
+      });
+    };
+    for (const d of TRAFFIC_DENSITIES) {
+      const pill = el('button', 'pill', d.label);
+      pill.type = 'button';
+      pill.addEventListener('click', () => {
+        this.settings.trafficDensity = d.id;
+        syncDensity();
+        this.refreshSettings();
+        this.cb.onSettingsChange('trafficDensity', true);
+      });
+      pillBtns.push(pill);
+      pills.append(pill);
+    }
+    densityBox.append(densityHeader, pills);
+    this.refreshers.push(syncDensity);
+    syncDensity();
+
     const mback = el('button', 'btn', 'Back');
     mback.addEventListener('click', () => { this.modeScreen.classList.add('hidden'); this.menu.classList.remove('hidden'); });
-    this.modeScreen.append(mrow, mback);
+    this.modeScreen.append(mrow, densityBox, mback);
 
-    // --- Vehicle selection
+    // --- Vehicle selection with Street / JDM category filter
     this.vehScreen = el('div', 'screen hidden');
     this.vehScreen.append(el('h2', undefined, 'Choose your vehicle'));
-    const vrow = el('div', 'cards');
+
+    const catTabs = el('div', 'veh-tabs');
+    for (const cat of VEH_CATEGORIES) {
+      const tab = el('button', 'pill', cat.label);
+      tab.type = 'button';
+      tab.addEventListener('click', () => this.selectVehicleCategory(cat.id));
+      this.vehCatBtns.push(tab);
+      catTabs.append(tab);
+    }
+    this.vehScreen.append(catTabs);
+
+    const vrow = el('div', 'cards veh-cards');
     for (const k of VEHICLE_ORDER) {
       const cfg = VEHICLES[k];
       const card = el('button', 'card veh');
+      const badge = el('span', `veh-badge ${cfg.category}`, cfg.category.toUpperCase());
       const img = el('img', 'card-img');
       img.alt = cfg.name;
       this.imgs.push(img);
       const top = Math.round(cfg.vMax * 3.6);
-      card.append(img, el('div', 'card-title', cfg.name), el('div', 'card-desc', cfg.blurb));
+      const titleRow = el('div', 'card-title-row');
+      titleRow.append(el('div', 'card-title', cfg.name), badge);
+      card.append(img, titleRow, el('div', 'card-desc', cfg.blurb));
       const stats = el('div', 'stats-grid');
       const add = (label: string, v: number, text?: string) => {
         const r = el('div', 'stat');
@@ -170,6 +234,7 @@ export class UI {
     go.addEventListener('click', () => { go.blur(); cb.onStart(this.mode, this.vehicle); });
     vact.append(vback, go);
     this.vehScreen.append(vrow, vact);
+    this.selectVehicleCategory('all');
     this.selectVehicle('sedan');
 
     // --- Pause
@@ -189,7 +254,7 @@ export class UI {
     ap.append(el('h2', undefined, 'About'));
     ap.append(el('p', undefined, 'Endless Horizons is an independent, procedurally generated driving game built with Three.js. Roads, landscapes, towns, cities and rivers are generated from a seed as you drive, and every sound is synthesised live.'));
     const p2 = el('p');
-    p2.innerHTML = '<kbd>W</kbd>/<kbd>S</kbd> accelerate &amp; brake/reverse &middot; <kbd>A</kbd>/<kbd>D</kbd> steer &middot; <kbd>Space</kbd> handbrake (drift) &middot; <kbd>Shift</kbd> NOS &middot; <kbd>C</kbd> camera &middot; <kbd>R</kbd> reset &middot; <kbd>Esc</kbd> pause.';
+    p2.innerHTML = '<kbd>W</kbd>/<kbd>S</kbd> accelerate &amp; brake/reverse &middot; <kbd>A</kbd>/<kbd>D</kbd> steer &middot; <kbd>Space</kbd> handbrake (drift) &middot; <kbd>Shift</kbd> NOS &middot; <kbd>H</kbd> horn &middot; <kbd>J</kbd>/<kbd>L</kbd> blinkers &middot; <kbd>K</kbd> hazard &middot; <kbd>C</kbd> camera &middot; <kbd>R</kbd> reset &middot; <kbd>Esc</kbd> pause.';
     ap.append(p2, el('p', undefined, 'Tip: pick Potato or Low quality in Settings on older laptops.'));
     const aBack = el('button', 'btn', 'Back');
     aBack.addEventListener('click', () => { this.about.classList.add('hidden'); this.menu.classList.remove('hidden'); });
@@ -212,6 +277,24 @@ export class UI {
       VEHICLE_ORDER.forEach((k, i) => { this.imgs[i].src = urls[k]; });
     }
     this.vehScreen.classList.remove('hidden');
+  }
+
+  private selectVehicleCategory(cat: VehicleCategory): void {
+    this.vehCategory = cat;
+    VEH_CATEGORIES.forEach((c, i) => this.vehCatBtns[i].classList.toggle('sel', c.id === cat));
+    let firstVisible: VehicleKind | null = null;
+    let currentVisible = false;
+    VEHICLE_ORDER.forEach((id, i) => {
+      const match = cat === 'all' || VEHICLES[id].category === cat;
+      this.vehCards[i].classList.toggle('hidden', !match);
+      if (match) {
+        if (!firstVisible) firstVisible = id;
+        if (id === this.vehicle) currentVisible = true;
+      }
+    });
+    if (!currentVisible && firstVisible) {
+      this.selectVehicle(firstVisible);
+    }
   }
 
   private selectVehicle(k: VehicleKind): void {
@@ -286,6 +369,7 @@ export class UI {
     const wOpts: [WeatherMode, string][] = [['auto', 'Automatic'], ['clear', 'Clear'], ['cloudy', 'Cloudy'], ['fog', 'Fog'], ['rain', 'Rain']];
     select('Weather', 'weather', wOpts);
     slider('Weather intensity', 'weatherIntensity', 0, 1, 0.05, (v) => Math.round(v * 100) + '%');
+    select('NPC car density', 'trafficDensity', TRAFFIC_DENSITIES.map((d) => [d.id, d.label] as [string, string]));
     slider('Field of view', 'fov', 55, 100, 1, (v) => v + '°');
     check('Adaptive resolution', 'adaptive');
     check('Show performance stats', 'showFps');
@@ -350,5 +434,7 @@ export class UI {
     this.nosFill.style.width = Math.round(d.nos * 100) + '%';
     this.nosBox.classList.toggle('active', d.nosActive);
     this.nosBox.classList.toggle('low', d.nos < 0.2);
+    this.blinkLeftEl.classList.toggle('on', d.blinkLeft);
+    this.blinkRightEl.classList.toggle('on', d.blinkRight);
   }
 }

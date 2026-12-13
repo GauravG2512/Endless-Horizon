@@ -289,6 +289,64 @@ export class ChunkManager {
     this.update(playerS, 1000);
   }
 
+  private lampScores = new Float32Array(16);
+
+  /** Find up to `out.length` nearest forward-biased streetlamp world positions around (px, pz). */
+  nearestLamps(
+    px: number,
+    pz: number,
+    fwdX: number,
+    fwdZ: number,
+    out: { x: number; y: number; z: number; distSq: number }[],
+  ): void {
+    if (out.length === 0) return;
+    if (this.lampScores.length < out.length) {
+      this.lampScores = new Float32Array(out.length);
+    }
+    for (let i = 0; i < out.length; i++) {
+      out[i].distSq = 1e9;
+      this.lampScores[i] = 1e9;
+    }
+    const maxDistSq = 100 * 100; // matches FADE_END = 95m with buffer
+    const base = Number.isFinite(this.playerIndex) ? this.playerIndex : 0;
+    for (let ci = base - 1; ci <= base + 2; ci++) {
+      const ch = this.chunks.get(ci);
+      if (!ch) continue;
+      const lv = ch.veg;
+      const arr = lv.lights;
+      for (let i = 0; i < lv.lightCount; i++) {
+        const o = i * 6;
+        // Filter out traffic signals -> warm streetlamps (0xffd9a0) have linear RGB ~(1.0, 0.69, 0.35)
+        if (arr[o + 3] < 0.85 || arr[o + 4] < 0.55 || arr[o + 5] < 0.25) continue;
+        const lx = arr[o], ly = arr[o + 1], lz = arr[o + 2];
+        const dx = lx - px, dz = lz - pz;
+        const forwardDot = dx * fwdX + dz * fwdZ;
+        if (forwardDot < -12) continue; // cull lamps well behind the camera
+        const d2 = dx * dx + dz * dz;
+        if (d2 > maxDistSq) continue;
+        const dirWeight = forwardDot < 0 ? 3.5 : 1.0;
+        const score = d2 * dirWeight;
+        for (let slot = 0; slot < out.length; slot++) {
+          if (score < this.lampScores[slot]) {
+            for (let s = out.length - 1; s > slot; s--) {
+              this.lampScores[s] = this.lampScores[s - 1];
+              out[s].x = out[s - 1].x;
+              out[s].y = out[s - 1].y;
+              out[s].z = out[s - 1].z;
+              out[s].distSq = out[s - 1].distSq;
+            }
+            this.lampScores[slot] = score;
+            out[slot].x = lx;
+            out[slot].y = ly;
+            out[slot].z = lz;
+            out[slot].distSq = d2;
+            break;
+          }
+        }
+      }
+    }
+  }
+
   dispose(): void {
     for (const ch of this.all) {
       this.parent.remove(ch.terrain);

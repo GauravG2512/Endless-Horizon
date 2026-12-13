@@ -61,6 +61,15 @@ function roadY(ch: Chunk, sl: number): number {
   return p[r * 6 + 1] + (p[r * 6 + 7] - p[r * 6 + 1]) * fr;
 }
 
+function roadPitch(ch: Chunk, sl: number): number {
+  const rf = clamp(sl / ch.dz, 0, ch.rows - 1e-4);
+  const r = rf | 0;
+  const fr = rf - r;
+  const p = ch.rowPts;
+  const ty = p[r * 6 + 5] + (p[r * 6 + 11] - p[r * 6 + 5]) * fr;
+  return -Math.atan(ty);
+}
+
 /** Box placed in road-local coordinates (sl along the chunk, lateral u, ground-relative base). */
 function box(ch: Chunk, sl: number, u: number, ground: number, yUp: number, along: number, lat: number, h: number,
              col: THREE.Color, win = 0, tint = 1): void {
@@ -110,6 +119,7 @@ export function populateBuildings(ch: Chunk, index: number, feat: Features, seed
 
     // ---- road furniture
     if (ur > 0.28 && !onBridge) {
+      const pitch = roadPitch(ch, slc);
       for (const side of [-1, 1]) {
         if (ur < 0.5 && ((lotIdx & 1) === 0) !== (side > 0)) continue;
         const u = side * 7.6;
@@ -118,6 +128,8 @@ export function populateBuildings(ch: Chunk, index: number, feat: Features, seed
         box(ch, slc, u - side * 1.1, g, 8.1, 0.16, 2.4, 0.16, POLE);
         pt(ch, slc, u - side * 2.1);
         v.addLight(P.x, g + 8.0, P.z, WARM.r, WARM.g, WARM.b);
+        pt(ch, slc, u - side * 3.6);
+        v.addLightPool(P.x, rry + 0.07, P.z, Math.atan2(P.tx, P.tz), pitch, 13.5, 18.0);
       }
     }
     if (ur > 0.55 && hash32(seed + 12, lotIdx) % 9 === 0 && !onBridge) {
@@ -319,6 +331,7 @@ function gasStation(ch: Chunk, sl: number, side: number, rng: () => number, onBr
   ch.veg.addLight(P.x, g + 7.4, P.z, 1, 0.25, 0.2);
   pt(ch, sl, near);
   ch.veg.addLight(P.x, g + 4.9, P.z, 1, 0.97, 0.85);
+  ch.veg.addLightPool(P.x, g + 0.18, P.z, Math.atan2(P.tx, P.tz), roadPitch(ch, sl), 14, 15);
 }
 
 export const _unused = lerp;

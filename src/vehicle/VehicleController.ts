@@ -4,7 +4,7 @@ import { VehicleModel } from './VehicleModel';
 import { VehicleKind, VEHICLES } from './VehicleConfig';
 import { RoadGenerator, RoadPoint, makeRoadPoint } from '../world/RoadGenerator';
 import { GroundSampler } from '../world/types';
-import { approach, clamp } from '../utils/math';
+import { approach, clamp, damp } from '../utils/math';
 
 export interface RawInput {
   throttle: number;
@@ -13,6 +13,8 @@ export interface RawInput {
   handbrake: boolean;
   nos: boolean;
 }
+
+export type BlinkerMode = 'off' | 'left' | 'right' | 'hazard';
 
 /** Right-hand-traffic lane centre (u is positive to the LEFT of travel). */
 export const LANE_U = 1.75;
@@ -25,6 +27,8 @@ export class VehicleController {
   model: VehicleModel;
   kind: VehicleKind = 'sedan';
   autopilot = true;
+  blinker: BlinkerMode = 'off';
+  private blinkPhase = 0;
   /** called whenever the model is replaced (vehicle selection) */
   onModelChange: (m: VehicleModel) => void = () => {};
   readonly skid = new Float32Array(4);
@@ -62,6 +66,36 @@ export class VehicleController {
     const z = this.pt.z + this.pt.tx * LANE_U;
     this.physics.place(x, z, yaw, sc);
     this.steerS = this.thrS = this.brkS = 0;
+    this.blinker = 'off';
+    this.blinkPhase = 0;
+  }
+
+  toggleLeftBlinker(): void {
+    this.blinker = this.blinker === 'left' ? 'off' : 'left';
+    this.blinkPhase = 0;
+  }
+
+  toggleRightBlinker(): void {
+    this.blinker = this.blinker === 'right' ? 'off' : 'right';
+    this.blinkPhase = 0;
+  }
+
+  toggleHazard(): void {
+    this.blinker = this.blinker === 'hazard' ? 'off' : 'hazard';
+    this.blinkPhase = 0;
+  }
+
+  get blinkerLit(): boolean {
+    if (this.blinker === 'off') return false;
+    return (this.blinkPhase % 0.64) < 0.34;
+  }
+
+  get blinkLeftLit(): boolean {
+    return (this.blinker === 'left' || this.blinker === 'hazard') && this.blinkerLit;
+  }
+
+  get blinkRightLit(): boolean {
+    return (this.blinker === 'right' || this.blinker === 'hazard') && this.blinkerLit;
   }
 
   update(dt: number, raw: RawInput, wet: number, headlights: number): void {
@@ -81,11 +115,15 @@ export class VehicleController {
       hand = false;
       nos = false;
     }
-    const sf = clamp(p.speed / 40, 0, 1);
-    const sRate = (Math.abs(tSteer) > Math.abs(this.steerS) ? 5.5 : 9) * (1 - 0.4 * sf);
-    this.steerS = approach(this.steerS, tSteer, sRate * dt * (Math.sign(tSteer) !== Math.sign(this.steerS) && tSteer !== 0 ? 1.6 : 1));
-    this.thrS = approach(this.thrS, tThr, (tThr > this.thrS ? 3.5 : 6) * dt);
-    this.brkS = approach(this.brkS, tBrk, 8 * dt);
+    const sf = clamp(p.speed / 55, 0, 1);
+    const shapedSteer = Math.sign(tSteer) * Math.pow(Math.abs(tSteer), 1.18);
+    const isReversingDir = Math.sign(shapedSteer) !== Math.sign(this.steerS) && shapedSteer !== 0;
+    const sLambda = (Math.abs(shapedSteer) > Math.abs(this.steerS) ? 10.5 : 14.5) * (1 - 0.32 * sf) * (isReversingDir ? 1.45 : 1);
+    this.steerS = damp(this.steerS, shapedSteer, sLambda, dt);
+    if (Math.abs(tSteer) === 0 && Math.abs(this.steerS) < 0.002) this.steerS = 0;
+
+    this.thrS = approach(this.thrS, tThr, (tThr > this.thrS ? 4.2 : 7.5) * dt);
+    this.brkS = approach(this.brkS, tBrk, (tBrk > this.brkS ? 24 : 14) * dt);
     this.drive.throttle = this.thrS;
     this.drive.brake = this.brkS;
     this.drive.steer = this.steerS;
@@ -94,7 +132,13 @@ export class VehicleController {
     p.update(dt, this.drive, wet);
     this.skid[0] = this.skid[1] = p.skidFront;
     this.skid[2] = this.skid[3] = p.skidRear;
+    if (this.blinker !== 'off') {
+      this.blinkPhase += dt;
+    } else {
+      this.blinkPhase = 0;
+    }
     this.model.setLights(p.braking ? 1 : 0, headlights);
+    this.model.setBlinkers(this.blinkLeftLit ? 1 : 0, this.blinkRightLit ? 1 : 0);
     // steering wheel follows the driver's input (plus a little visual counter-steer when sliding)
     const slide = clamp(-p.vLat * 0.04, -0.3, 0.3);
     const target = -(this.steerS + slide) * 1.9;
@@ -103,8 +147,10 @@ export class VehicleController {
 
   syncModel(time: number): void {
     const p = this.physics;
+    const gear = p.gear < 0 ? 'R' : p.speed < 0.3 ? 'N' : String(p.gear);
+    this.model.drawGauges(p.rpm, p.cfg.redline, p.speed * 3.6, gear, p.nos);
     this.model.sync(p.x, p.bodyY, p.z, p.yaw, p.pitch, p.roll, p.steerAngle, p.wheelTravel, p.spinFront, p.spinRear, this.wheelAngle);
-    this.model.setNos(p.nosBoost, time);
+    this.model.setExhaust(p.nosBoost, p.backfire, time);
   }
 
   get steerValue(): number {

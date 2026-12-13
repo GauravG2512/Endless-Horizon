@@ -8,7 +8,8 @@
 * { box-sizing: border-box; }
 html, body { margin: 0; height: 100%; overflow: hidden; background: #0b0f14; color: var(--fg); }
 #app { position: fixed; inset: 0; }
-#game { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+#game { position: absolute; inset: 0; width: 100%; height: 100%; display: block; outline: none; }
+#game:focus { outline: none; }
 #ui { position: absolute; inset: 0; pointer-events: none; user-select: none; }
 #ui button, #ui input, #ui select { pointer-events: auto; }
 .screen { pointer-events: auto; }
@@ -20,6 +21,9 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: #0b0f14; col
 .hud .tl b { color: var(--fg); font-weight: 600; font-size: 18px; letter-spacing: 0.04em; }
 .hud .tr { position: absolute; top: 14px; right: 18px; display: flex; gap: 10px; align-items: center; font-size: 13px; color: var(--dim); text-shadow: 0 1px 6px rgba(0,0,0,0.5); }
 .hud .speed { position: absolute; bottom: 26px; left: 50%; transform: translateX(-50%); text-align: center; text-shadow: 0 2px 10px rgba(0,0,0,0.55); }
+.hud .blinkers { display: flex; justify-content: center; gap: 68px; margin-bottom: 2px; font-size: 16px; }
+.hud .blink-ind { color: rgba(255, 255, 255, 0.16); transition: color 0.05s, text-shadow 0.05s; }
+.hud .blink-ind.on { color: #ff9f1c; text-shadow: 0 0 10px rgba(255, 159, 28, 0.9); }
 .hud .speed .num { font-size: 54px; font-weight: 300; line-height: 1; letter-spacing: -0.02em; }
 .hud .speed .unit { font-size: 12px; letter-spacing: 0.25em; color: var(--dim); margin-top: 2px; }
 .hud .speed .gear { font-size: 12px; color: var(--accent); margin-top: 4px; letter-spacing: 0.15em; }
@@ -38,7 +42,7 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: #0b0f14; col
 .screen.hidden * { pointer-events: none !important; }
 .screen h1 { margin: 0 0 6px; font-size: clamp(28px, 4vw, 54px); font-weight: 200; letter-spacing: 0.24em; text-indent: 0.24em; text-align: center; text-shadow: 0 4px 30px rgba(0,0,0,0.5); }
 .screen .sub { color: var(--dim); font-size: 13px; letter-spacing: 0.3em; margin-bottom: 22px; text-transform: uppercase; }
-.screen h2 { margin: 0 0 14px; font-size: 22px; font-weight: 300; letter-spacing: 0.2em; text-transform: uppercase; }
+.screen h2 { margin: 0 0 10px; font-size: 22px; font-weight: 300; letter-spacing: 0.2em; text-transform: uppercase; }
 .screen > .btn { flex: 0 0 auto; }
 .btn.big { min-width: min(240px, 82vw); }
 
@@ -61,15 +65,31 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: #0b0f14; col
 .hud .nos-fill { height: 100%; width: 100%; background: linear-gradient(90deg, #3aa0ff, #9be4ff); transition: width 0.08s linear; }
 .hud .nos.active .nos-fill { background: linear-gradient(90deg, #7fd0ff, #ffffff); box-shadow: 0 0 12px #7fd0ff; }
 .hud .nos.low .nos-fill { background: linear-gradient(90deg, #ff6a3a, #ffb36a); }
-.cards { display: flex; gap: 18px; flex-wrap: wrap; justify-content: center; padding: 0 16px; max-width: 1200px; }
+.cards { display: flex; gap: 16px; flex-wrap: wrap; justify-content: center; padding: 0 16px; max-width: 1320px; }
 .card { background: var(--panel); color: var(--fg); border: 1px solid rgba(255,255,255,0.12); border-radius: 18px; padding: 22px 20px; width: 260px; font: inherit; text-align: center; cursor: pointer; backdrop-filter: blur(12px); transition: transform 0.15s, border-color 0.15s, background 0.15s; }
 .card:hover { transform: translateY(-3px); border-color: rgba(255,255,255,0.35); }
 .card.sel { border-color: var(--accent); background: rgba(242,166,90,0.12); }
 .card-icon { font-size: 40px; font-weight: 200; margin-bottom: 8px; color: var(--accent); }
 .card-title { font-size: 17px; letter-spacing: 0.06em; margin-bottom: 6px; }
 .card-desc { font-size: 13px; color: var(--dim); line-height: 1.5; min-height: 40px; }
-.card.veh { width: 330px; padding: 14px 16px 16px; }
-.card-img { width: 100%; height: 170px; object-fit: contain; display: block; margin-bottom: 6px; border-radius: 10px; background: rgba(0,0,0,0.25); }
+.density-box { background: var(--panel); border: 1px solid rgba(255,255,255,0.12); border-radius: 16px; padding: 14px 20px; width: min(816px, 92vw); backdrop-filter: blur(12px); }
+.density-header { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; margin-bottom: 10px; }
+.density-title { font-size: 13px; letter-spacing: 0.14em; text-transform: uppercase; color: var(--fg); }
+.density-desc { font-size: 12px; color: var(--dim); }
+.density-pills { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; }
+.pill { background: rgba(255,255,255,0.06); border: 1px solid rgba(255,255,255,0.14); color: var(--fg); padding: 8px 14px; border-radius: 10px; font: inherit; font-size: 13px; cursor: pointer; transition: background 0.15s, border-color 0.15s, color 0.15s; }
+.pill:hover { background: rgba(255,255,255,0.14); border-color: rgba(255,255,255,0.3); }
+.pill.sel { background: rgba(242,166,90,0.2); border-color: var(--accent); color: var(--accent); font-weight: 600; }
+.veh-tabs { display: flex; gap: 10px; justify-content: center; margin-bottom: 4px; }
+.veh-tabs .pill { min-width: 92px; letter-spacing: 0.08em; text-transform: uppercase; font-size: 12px; }
+.veh-cards { max-height: 68vh; overflow-y: auto; padding-top: 4px; padding-bottom: 4px; }
+.card.veh { width: 290px; padding: 14px 16px 16px; }
+.card.veh.hidden { display: none; }
+.card-title-row { display: flex; align-items: center; justify-content: center; gap: 8px; margin-bottom: 6px; }
+.card-title-row .card-title { margin-bottom: 0; }
+.veh-badge { font-size: 10px; font-weight: 700; letter-spacing: 0.12em; padding: 2px 7px; border-radius: 6px; border: 1px solid rgba(255,255,255,0.2); color: var(--dim); background: rgba(255,255,255,0.06); }
+.veh-badge.jdm { color: #ff6b6b; border-color: rgba(255, 107, 107, 0.45); background: rgba(255, 107, 107, 0.14); }
+.card-img { width: 100%; height: 156px; object-fit: contain; display: block; margin-bottom: 6px; border-radius: 10px; background: rgba(0,0,0,0.25); }
 .stats-grid { margin-top: 10px; text-align: left; }
 .stat { display: grid; grid-template-columns: 92px 1fr 70px; gap: 8px; align-items: center; font-size: 12px; padding: 3px 0; }
 .stat-l { color: var(--dim); }

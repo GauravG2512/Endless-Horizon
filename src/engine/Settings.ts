@@ -1,4 +1,5 @@
 import { PRESETS, Quality } from '../performance/Presets';
+import type { TrafficDensity } from '../traffic/Traffic';
 import { clamp } from '../utils/math';
 
 export type WeatherMode = 'auto' | 'clear' | 'cloudy' | 'fog' | 'rain';
@@ -12,6 +13,7 @@ export interface Settings {
   timeSpeed: number;
   weather: WeatherMode;
   weatherIntensity: number;
+  trafficDensity: TrafficDensity;
   fov: number;
   adaptive: boolean;
   showFps: boolean;
@@ -23,8 +25,8 @@ export function defaultSettings(): Settings {
   const p = PRESETS.low;
   return {
     quality: 'low', volume: 0.7, renderDistance: p.renderDistance, vegetation: p.vegetation,
-    shadows: p.shadows, timeSpeed: 1, weather: 'auto', weatherIntensity: 0.8, fov: 70,
-    adaptive: true, showFps: false,
+    shadows: p.shadows, timeSpeed: 1, weather: 'auto', weatherIntensity: 0.8,
+    trafficDensity: 'medium', fov: 70, adaptive: true, showFps: false,
   };
 }
 
@@ -38,6 +40,7 @@ function sanitize(s: Settings): Settings {
   s.weatherIntensity = clamp(Number(s.weatherIntensity) || 0, 0, 1);
   s.fov = clamp(Number(s.fov) || 70, 55, 100);
   if (['auto', 'clear', 'cloudy', 'fog', 'rain'].indexOf(s.weather) < 0) s.weather = 'auto';
+  if (['low', 'medium', 'high', 'rush'].indexOf(s.trafficDensity) < 0) s.trafficDensity = 'medium';
   s.adaptive = !!s.adaptive;
   s.showFps = !!s.showFps;
   return s;

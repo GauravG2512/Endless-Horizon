@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { TerrainGenerator } from './TerrainGenerator';
 import { Chunk } from './Chunk';
 import { WorldConfig } from './types';
-import { VT, VEG_CAPS, MAX_LIGHTS } from './VegData';
+import { VT, VEG_CAPS, MAX_LIGHTS, MAX_LIGHT_POOLS } from './VegData';
 import * as G from './VegetationGeometry';
 import { buildUnitBox, buildUnitRoof, buildUnitCyl } from './BuildingGeometry';
 import { Features, ZoneInfo, makeZone } from './Features';
@@ -42,6 +42,23 @@ const WIN_FRAG_BODY = [
   '}',
 ].join('\n');
 
+function makeLightPoolTexture(): THREE.CanvasTexture {
+  const c = document.createElement('canvas');
+  c.width = 64;
+  c.height = 64;
+  const g = c.getContext('2d')!;
+  const grad = g.createRadialGradient(32, 32, 0, 32, 32, 32);
+  grad.addColorStop(0.0, 'rgba(255, 214, 150, 0.52)');
+  grad.addColorStop(0.35, 'rgba(255, 210, 142, 0.30)');
+  grad.addColorStop(0.7, 'rgba(255, 204, 132, 0.10)');
+  grad.addColorStop(1.0, 'rgba(255, 200, 125, 0.0)');
+  g.fillStyle = grad;
+  g.fillRect(0, 0, 64, 64);
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
+
 /** Generates vegetation + buildings per chunk and renders them through a few shared InstancedMeshes. */
 export class VegetationGenerator {
   readonly group = new THREE.Group();
@@ -55,6 +72,9 @@ export class VegetationGenerator {
   private lightPts: THREE.Points | null = null;
   private lightMat: THREE.PointsMaterial;
   private lightCount = 0;
+  private poolGeo: THREE.BufferGeometry;
+  private poolMat: THREE.MeshBasicMaterial;
+  private poolMesh: THREE.InstancedMesh | null = null;
   private zn: ZoneInfo[] = [makeZone(), makeZone(), makeZone(), makeZone()];
 
   constructor(private terrain: TerrainGenerator, private seed: number, private feat: Features) {
@@ -77,6 +97,19 @@ export class VegetationGenerator {
       size: 2.2, sizeAttenuation: true, vertexColors: true, transparent: true, opacity: 0,
       depthWrite: false, blending: THREE.AdditiveBlending, fog: false,
     });
+    this.poolGeo = new THREE.PlaneGeometry(1, 1);
+    this.poolGeo.rotateX(-Math.PI / 2);
+    this.poolMat = new THREE.MeshBasicMaterial({
+      map: makeLightPoolTexture(),
+      transparent: true,
+      opacity: 0,
+      depthWrite: false,
+      blending: THREE.AdditiveBlending,
+      polygonOffset: true,
+      polygonOffsetFactor: -4,
+      polygonOffsetUnits: -4,
+      fog: true,
+    });
   }
 
   configure(cfg: WorldConfig, poolSize: number): void {
@@ -89,6 +122,11 @@ export class VegetationGenerator {
     if (this.lightPts) {
       this.group.remove(this.lightPts);
       this.lightPts.geometry.dispose();
+    }
+    if (this.poolMesh) {
+      this.group.remove(this.poolMesh);
+      this.poolMesh.dispose();
+      this.poolMesh = null;
     }
     const hiN = 2 * cfg.hiLodChunks + 1;
     const bN = Math.min(poolSize, cfg.buildingChunks + cfg.behind + 2);
@@ -124,6 +162,16 @@ export class VegetationGenerator {
     this.lightPts = new THREE.Points(lg, this.lightMat);
     this.lightPts.frustumCulled = false;
     this.group.add(this.lightPts);
+
+    const poolCap = MAX_LIGHT_POOLS * bN;
+    const pm = new THREE.InstancedMesh(this.poolGeo, this.poolMat, poolCap);
+    pm.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+    pm.frustumCulled = false;
+    pm.matrixAutoUpdate = false;
+    pm.renderOrder = 2;
+    pm.count = 0;
+    this.group.add(pm);
+    this.poolMesh = pm;
   }
 
   setWetness(w: number): void {
@@ -131,11 +179,13 @@ export class VegetationGenerator {
     this.boxMat.color.setScalar(1 - 0.1 * w);
   }
 
-  /** 0..1 night level: window lights and street lamps. */
-  setNight(n: number): void {
+  /** 0..1 night/lamp level: window lights, street lamp bulbs, and batched ground light pools. */
+  setNight(n: number, lampLevel = n): void {
     this.nightU.value = n;
-    this.lightMat.opacity = n * 0.95;
-    if (this.lightPts) this.lightPts.visible = n > 0.02;
+    this.lightMat.opacity = lampLevel * 0.82;
+    if (this.lightPts) this.lightPts.visible = lampLevel > 0.02;
+    this.poolMat.opacity = lampLevel * 0.72;
+    if (this.poolMesh) this.poolMesh.visible = lampLevel > 0.02;
   }
 
   private tint(rng: () => number, out: number[]): void {
@@ -313,9 +363,12 @@ export class VegetationGenerator {
     const cfg = this.cfg;
     this.counts.fill(0);
     this.lightCount = 0;
+    let poolCount = 0;
     const lp = this.lightPts!;
     const lpos = lp.geometry.attributes.position.array as Float32Array;
     const lcol = lp.geometry.attributes.color.array as Float32Array;
+    const pm = this.poolMesh!;
+    const pmat = pm.instanceMatrix.array as Float32Array;
     for (const ch of chunks) {
       const d = Math.abs(ch.index - playerIndex);
       if (d <= cfg.buildingChunks) {
@@ -329,6 +382,10 @@ export class VegetationGenerator {
           lpos[o] = lv.lights[i * 6]; lpos[o + 1] = lv.lights[i * 6 + 1]; lpos[o + 2] = lv.lights[i * 6 + 2];
           lcol[o] = lv.lights[i * 6 + 3]; lcol[o + 1] = lv.lights[i * 6 + 4]; lcol[o + 2] = lv.lights[i * 6 + 5];
           this.lightCount++;
+        }
+        if (lv.poolCount > 0 && poolCount + lv.poolCount <= pm.instanceMatrix.count) {
+          pmat.set(lv.poolMat.subarray(0, lv.poolCount * 16), poolCount * 16);
+          poolCount += lv.poolCount;
         }
       }
       if (d > cfg.vegChunks) continue;
@@ -353,6 +410,8 @@ export class VegetationGenerator {
     lp.geometry.setDrawRange(0, this.lightCount);
     lp.geometry.attributes.position.needsUpdate = true;
     lp.geometry.attributes.color.needsUpdate = true;
+    pm.count = poolCount;
+    pm.instanceMatrix.needsUpdate = true;
   }
 
   dispose(): void {
@@ -362,5 +421,9 @@ export class VegetationGenerator {
     this.boxMat.dispose();
     this.lightMat.dispose();
     if (this.lightPts) this.lightPts.geometry.dispose();
+    if (this.poolMesh) this.poolMesh.dispose();
+    this.poolGeo.dispose();
+    this.poolMat.map?.dispose();
+    this.poolMat.dispose();
   }
 }
