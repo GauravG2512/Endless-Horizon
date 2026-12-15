@@ -51,21 +51,29 @@ export class Input {
   horn = false;
   enabled = false;
 
+  touchThrottle = 0;
+  touchBrake = 0;
+  touchSteer = 0;
+  touchHandbrake = false;
+  touchNos = false;
+  touchHorn = false;
+
   onPause: () => void = () => {};
   onCamera: () => void = () => {};
   onReset: () => void = () => {};
   onBlinkLeft: () => void = () => {};
   onBlinkRight: () => void = () => {};
   onHazard: () => void = () => {};
+  onClearTouch: () => void = () => {};
 
   private keys = new Set<string>();
 
   constructor() {
     window.addEventListener('keydown', (e) => this.down(e), { capture: true });
     window.addEventListener('keyup', (e) => this.up(e), { capture: true });
-    window.addEventListener('blur', () => this.keys.clear());
+    window.addEventListener('blur', () => this.clear());
     document.addEventListener('visibilitychange', () => {
-      if (document.hidden) this.keys.clear();
+      if (document.hidden) this.clear();
     });
   }
 
@@ -106,18 +114,29 @@ export class Input {
       return;
     }
     const k = this.keys;
-    this.throttle = k.has('KeyW') || k.has('ArrowUp') ? 1 : 0;
-    this.brake = k.has('KeyS') || k.has('ArrowDown') ? 1 : 0;
+    const kbThrottle = k.has('KeyW') || k.has('ArrowUp') ? 1 : 0;
+    const kbBrake = k.has('KeyS') || k.has('ArrowDown') ? 1 : 0;
     const left = k.has('KeyA') || k.has('ArrowLeft');
     const right = k.has('KeyD') || k.has('ArrowRight');
-    this.steer = (left ? 1 : 0) - (right ? 1 : 0);
-    this.handbrake = k.has('Space');
-    this.nos = k.has('ShiftLeft') || k.has('ShiftRight');
-    this.horn = k.has('KeyH');
+    const kbSteer = (left ? 1 : 0) - (right ? 1 : 0);
+
+    this.throttle = Math.max(kbThrottle, this.touchThrottle);
+    this.brake = Math.max(kbBrake, this.touchBrake);
+    this.steer = Math.max(-1, Math.min(1, kbSteer + this.touchSteer));
+    this.handbrake = k.has('Space') || this.touchHandbrake;
+    this.nos = k.has('ShiftLeft') || k.has('ShiftRight') || this.touchNos;
+    this.horn = k.has('KeyH') || this.touchHorn;
   }
 
   clear(): void {
     this.keys.clear();
+    this.touchThrottle = 0;
+    this.touchBrake = 0;
+    this.touchSteer = 0;
+    this.touchHandbrake = false;
+    this.touchNos = false;
+    this.touchHorn = false;
     this.horn = false;
+    this.onClearTouch();
   }
 }

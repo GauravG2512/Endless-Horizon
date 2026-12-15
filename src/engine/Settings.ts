@@ -3,6 +3,7 @@ import type { TrafficDensity } from '../traffic/Traffic';
 import { clamp } from '../utils/math';
 
 export type WeatherMode = 'auto' | 'clear' | 'cloudy' | 'fog' | 'rain';
+export type TouchMode = 'auto' | 'on' | 'off';
 
 export interface Settings {
   quality: Quality;
@@ -17,6 +18,7 @@ export interface Settings {
   fov: number;
   adaptive: boolean;
   showFps: boolean;
+  touchControls: TouchMode;
 }
 
 const KEY = 'endless-horizons.settings.v1';
@@ -27,6 +29,7 @@ export function defaultSettings(): Settings {
     quality: 'low', volume: 0.7, renderDistance: p.renderDistance, vegetation: p.vegetation,
     shadows: p.shadows, timeSpeed: 1, weather: 'auto', weatherIntensity: 0.8,
     trafficDensity: 'medium', fov: 70, adaptive: true, showFps: false,
+    touchControls: 'auto',
   };
 }
 
@@ -41,6 +44,7 @@ function sanitize(s: Settings): Settings {
   s.fov = clamp(Number(s.fov) || 70, 55, 100);
   if (['auto', 'clear', 'cloudy', 'fog', 'rain'].indexOf(s.weather) < 0) s.weather = 'auto';
   if (['low', 'medium', 'high', 'rush'].indexOf(s.trafficDensity) < 0) s.trafficDensity = 'medium';
+  if (['auto', 'on', 'off'].indexOf(s.touchControls) < 0) s.touchControls = 'auto';
   s.adaptive = !!s.adaptive;
   s.showFps = !!s.showFps;
   return s;

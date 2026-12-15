@@ -82,11 +82,14 @@ export class Game {
     this.applyTimeWeather();
 
     this.world.warmup(this.car.physics.s);
-    this.ui = new UI(uiRoot, this.settings, {
+    this.ui = new UI(uiRoot, this.settings, this.input, {
       onStart: (mode, kind) => this.startDriving(mode, kind),
       onResume: () => this.resume(),
       onToMenu: () => this.toMenu(),
       onPauseClick: () => this.togglePause(),
+      onPortraitBlocked: () => {
+        if (this.state === 'playing') this.pauseGame();
+      },
       getPreviews: () => {
         if (!this.previews) this.previews = renderVehiclePreviews();
         return this.previews;
@@ -221,6 +224,7 @@ export class Game {
     if (key === 'timeSpeed' || key === 'weather' || key === 'weatherIntensity') this.applyTimeWeather();
     if (key === 'trafficDensity') this.traffic.setDensity(s.trafficDensity, this.car.physics.s);
     if (key === 'fov') this.cam.baseFov = s.fov;
+    if (key === 'touchControls') this.ui.syncTouchControls();
     if (key === 'adaptive') {
       this.adaptScale = 1;
       this.resize();
